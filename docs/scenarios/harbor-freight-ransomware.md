@@ -6,7 +6,7 @@ File: `scenarios/harbor-freight-ransomware/1.0.0.json`. All people, companies an
 
 The trainee is the incident lead at Harbor Freight Logistics, a fictional regional shipping company. A ransomware group calling itself Gray Tide has encrypted the dispatch servers. Leadership has not authorized any payment. The trainee must open a channel, lower tension, verify the group's claims, avoid unauthorized promises, and win more time.
 
-Characters: **Mara Voss** (Gray Tide negotiator, starts the call) and **Dale Pruitt** (crew lead; handoff target in Phase 4).
+Characters: **Mara Voss** (Gray Tide negotiator, starts the call) and **Dale Pruitt** (crew lead, handoff target).
 
 ## How the engine decides
 
@@ -46,6 +46,14 @@ Transitions are checked after each trainee turn, at most one per turn. A transit
 | Crew pressure | hidden | Dale | tension <= 3 |
 
 A hidden fact is offered to the character only once its condition holds. Disclosing it is a separate, recorded event that names the turn.
+
+## Handoff
+
+| Rule | From | To | Allowed in stages |
+|---|---|---|---|
+| `escalate-to-dale` | Mara | Dale | rapport-building, information-gathering, negotiation |
+
+When the trainee asks for someone in charge, the engine checks this rule. Before contact is established (introduction, initial-contact), Mara refuses in character. Dale has no handoff rule, so he refuses any further escalation. After the handoff, facts Mara already disclosed are shared with Dale; Mara's undisclosed secrets (deadline flexibility, entry point) are not.
 
 ## Outcomes
 

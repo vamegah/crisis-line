@@ -65,7 +65,9 @@ export class SessionService {
   async attachConnection(
     ctx: TenantContext,
     input: { callSid: string; relaySessionId: string; reconnect: boolean },
-  ): Promise<{ session: SessionRecord; resumed: boolean; duplicate: boolean } | undefined> {
+  ): Promise<
+    { session: SessionRecord; resumed: boolean; duplicate: boolean; handoffConnected?: boolean } | undefined
+  > {
     let session = await this.deps.repo.findByCallSid(ctx, input.callSid);
     if (!session) {
       // Setup without a prior webhook should not happen; record it rather than guess.
@@ -84,6 +86,11 @@ export class SessionService {
     if (session.status === 'DISCONNECTED') {
       await this.transition(ctx, session, 'ACTIVE', input.reconnect ? 'relay_reconnect' : 'relay_new_connection');
       return { session, resumed: true, duplicate: false };
+    }
+    if (session.status === 'HANDOFF_PENDING') {
+      // The next character's Relay session connected after a handoff.
+      await this.transition(ctx, session, 'ACTIVE', 'handoff_connected');
+      return { session, resumed: true, duplicate: false, handoffConnected: true };
     }
     // Already active (duplicate setup, or a reconnect that arrived before the close event).
     session.updatedAt = this.nowIso();
@@ -111,6 +118,8 @@ export class SessionService {
   ): Promise<void> {
     const session = await this.deps.repo.findById(ctx, sessionId);
     if (!session || isTerminal(session.status)) return;
+    // During a handoff the old socket closing is expected; the handoff controller owns the outcome.
+    if (session.status === 'HANDOFF_PENDING') return;
     if (!opts.reconnectExpected || this.deps.reconnectGraceMs === 0) {
       await this.transition(ctx, session, 'ENDED', opts.reason);
       return;
@@ -133,6 +142,22 @@ export class SessionService {
     if (!session || isTerminal(session.status)) return;
     this.cancelGrace(sessionId);
     await this.transition(ctx, session, 'ENDED', reason);
+  }
+
+  findByCallSid(ctx: TenantContext, callSid: string): Promise<SessionRecord | undefined> {
+    return this.deps.repo.findByCallSid(ctx, callSid);
+  }
+
+  findById(ctx: TenantContext, id: string): Promise<SessionRecord | undefined> {
+    return this.deps.repo.findById(ctx, id);
+  }
+
+  /** ACTIVE -> HANDOFF_PENDING. Returns false if the session cannot start a handoff. */
+  async beginHandoff(ctx: TenantContext, sessionId: string, handoffId: string): Promise<boolean> {
+    const session = await this.deps.repo.findById(ctx, sessionId);
+    if (session?.status !== 'ACTIVE') return false;
+    await this.transition(ctx, session, 'HANDOFF_PENDING', `handoff:${handoffId}`);
+    return true;
   }
 
   /** Ends the session because the trainee asked to stop, or a safety check fired. */

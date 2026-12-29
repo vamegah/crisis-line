@@ -78,20 +78,18 @@ export function validateModelTurn(
   if (speech.length > ctx.persona.maxSpeechChars) return { ok: false, reason: 'too_long' };
 
   const spoken = normalize(speech);
+  // Authorized facts already exclude other characters' undisclosed secrets.
   const allowed = new Set(authorizedFacts(ctx.def, ctx.state).map((f) => f.id));
-  const characterFacts = ctx.def.facts.filter((f) => f.knownBy.includes(ctx.state.activeCharacter));
 
   // Any fact the model claims to disclose must be authorized right now.
   for (const id of turn.discloseFacts) {
     if (!allowed.has(id)) return { ok: false, reason: 'unauthorized_disclosure', detail: id };
   }
-  // Leak phrases catch facts stated without being declared. Facts the character does not know
-  // at all are checked too: a character must not state another character's secret.
+  // Leak phrases catch facts stated without being declared, including another character's secret.
   const disclosures = new Set(turn.discloseFacts);
   for (const f of ctx.def.facts) {
     if (!f.leakPhrases.some((p) => containsPhrase(spoken, p))) continue;
-    const known = characterFacts.includes(f);
-    if (!known || !allowed.has(f.id)) return { ok: false, reason: 'unauthorized_disclosure', detail: f.id };
+    if (!allowed.has(f.id)) return { ok: false, reason: 'unauthorized_disclosure', detail: f.id };
     disclosures.add(f.id);
   }
 

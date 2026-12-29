@@ -3,7 +3,7 @@
 | ID | Question / ambiguity | Why it matters | Evidence/options | Decision owner | Status |
 |---|---|---|---|---|---|
 | Q1 | Backend stack: TypeScript/Node (proposed) or Python/FastAPI? | Every later phase depends on it | AD-01 | You | ANSWERED 2026-12-29, see docs/decisions/0001-baseline-decisions.md |
-| Q2 | Which LLM provider (OpenAI, Anthropic, Gemini)? Do you have a key and budget? | Adapter, structured output method, latency | AD-06 | You | OPEN, blocks Phase 3 (Phase 1 uses a fake) |
+| Q2 | Which LLM provider (OpenAI, Anthropic, Gemini)? Do you have a key and budget? | Adapter, structured output method, latency | AD-06 | You | ANSWERED 2026-12-29: OpenAI, see docs/decisions/0003-model-provider-openai.md |
 | Q3 | Is multi-tenancy in CORE (`tenant_id` everywhere) with SSO and SCORM deferred to EXT? | Brief says "Day 1"; your prompt omits it | AD-07 | You | ANSWERED 2026-12-29, see docs/decisions/0001-baseline-decisions.md |
 | Q4 | Can `config` switch the TTS voice inside one Relay session, or must handoff use `end` plus a new `<Connect>`? | Handoff design and audio gap | AD-05; needs a live spike | Engineering, with live credentials | OPEN, Phase 4 |
 | Q5 | Do we store raw audio? Capture recording consent? Send SMS or email scorecards? | Privacy, retention, third-party data flow | AD-10 | You | ANSWERED 2026-12-29, see docs/decisions/0001-baseline-decisions.md |

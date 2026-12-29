@@ -1,13 +1,15 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AppConfig } from '../config/env.js';
 import type { SignatureValidator } from '../adapters/twilio/signature.js';
+import type { HandoffController } from '../handoffs/controller.js';
 import type { SessionService } from '../simulation/session-service.js';
 import type { SessionRecord, TenantContext } from '../store/types.js';
 import { TRAINING_NOTICE } from '../safety/notices.js';
-import { buildConversationRelayTwiml, buildUnavailableTwiml } from './twiml.js';
+import { buildConversationRelayTwiml, buildHangupTwiml, buildUnavailableTwiml } from './twiml.js';
 import type { FixedWindowRateLimiter } from './rate-limit.js';
 
 export const VOICE_WEBHOOK_PATH = '/voice';
+export const CONNECT_ACTION_PATH = '/voice/action';
 export const RELAY_WS_PATH = '/relay';
 
 export function websocketUrl(config: AppConfig): string {
@@ -29,55 +31,97 @@ function definedOnly<T extends object>(o: T): Partial<T> {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
 
+type VoiceSettings = Partial<Pick<AppConfig['relay'], 'ttsProvider' | 'voice' | 'language'>>;
+
 export interface VoiceWebhookDeps {
   config: AppConfig;
   tenant: TenantContext;
   validator: SignatureValidator;
   sessions: SessionService;
+  handoffs: HandoffController;
   rateLimiter: FixedWindowRateLimiter;
   /** Voice settings of the character who opens the call; empty fields fall back to config. */
-  openingVoice: (session: SessionRecord) => Partial<Pick<AppConfig['relay'], 'ttsProvider' | 'voice' | 'language'>>;
+  openingVoice: (session: SessionRecord) => VoiceSettings;
+}
+
+/**
+ * Shared checks for Twilio callbacks: rate limit, signature, CallSid shape.
+ * Returns the params, or undefined after replying with an error.
+ */
+async function verifiedParams(
+  deps: VoiceWebhookDeps,
+  req: FastifyRequest,
+  reply: FastifyReply,
+): Promise<{ params: Record<string, string | string[]>; callSid: string } | undefined> {
+  if (!deps.rateLimiter.allow(req.ip)) {
+    req.log.warn('twilio callback rate limited');
+    await reply.code(429).type('text/plain').send('Too Many Requests');
+    return undefined;
+  }
+  const params = toStringParams(req.body);
+  const signature = req.headers['x-twilio-signature'];
+  // Twilio signs the full public URL including the query string.
+  const url = `${deps.config.publicBaseUrl}${req.url}`;
+  if (params === undefined || typeof signature !== 'string' || !deps.validator.isValid(signature, url, params)) {
+    req.log.warn('twilio callback rejected: invalid or missing signature');
+    await reply.code(403).type('text/plain').send('Forbidden');
+    return undefined;
+  }
+  const callSid = params.CallSid;
+  if (typeof callSid !== 'string' || !/^CA[0-9a-fA-F]{32}$/.test(callSid)) {
+    req.log.warn('twilio callback rejected: missing or malformed CallSid');
+    await reply.code(400).type('text/plain').send('Bad Request');
+    return undefined;
+  }
+  return { params, callSid };
 }
 
 export function registerVoiceWebhook(app: FastifyInstance, deps: VoiceWebhookDeps): void {
+  const actionUrl = `${deps.config.publicBaseUrl}${CONNECT_ACTION_PATH}`;
+  const relayTwiml = (session: SessionRecord, greeting: string, voice: VoiceSettings) =>
+    buildConversationRelayTwiml({
+      websocketUrl: websocketUrl(deps.config),
+      welcomeGreeting: greeting,
+      relay: { ...deps.config.relay, ...definedOnly(voice) },
+      parameters: { correlationId: session.correlationId },
+      actionUrl,
+    });
+
   app.post(VOICE_WEBHOOK_PATH, async (req, reply) => {
-    if (!deps.rateLimiter.allow(req.ip)) {
-      req.log.warn('voice webhook rate limited');
-      return reply.code(429).type('text/plain').send('Too Many Requests');
-    }
-
-    const params = toStringParams(req.body);
-    const signature = req.headers['x-twilio-signature'];
-    // Twilio signs the full public URL including the query string.
-    const url = `${deps.config.publicBaseUrl}${req.url}`;
-    if (
-      params === undefined ||
-      typeof signature !== 'string' ||
-      !deps.validator.isValid(signature, url, params)
-    ) {
-      req.log.warn('voice webhook rejected: invalid or missing signature');
-      return reply.code(403).type('text/plain').send('Forbidden');
-    }
-
-    const callSid = params.CallSid;
-    if (typeof callSid !== 'string' || !/^CA[0-9a-fA-F]{32}$/.test(callSid)) {
-      req.log.warn('voice webhook rejected: missing or malformed CallSid');
-      return reply.code(400).type('text/plain').send('Bad Request');
-    }
-
+    const verified = await verifiedParams(deps, req, reply);
+    if (!verified) return reply;
     try {
-      const session = await deps.sessions.registerCall(deps.tenant, callSid);
+      const session = await deps.sessions.registerCall(deps.tenant, verified.callSid);
       req.log.info({ correlationId: session.correlationId, sessionId: session.id }, 'voice webhook accepted');
-      const twiml = buildConversationRelayTwiml({
-        websocketUrl: websocketUrl(deps.config),
-        welcomeGreeting: TRAINING_NOTICE,
-        relay: { ...deps.config.relay, ...definedOnly(deps.openingVoice(session)) },
-        parameters: { correlationId: session.correlationId },
-      });
-      return await reply.type('text/xml').send(twiml);
+      return await reply.type('text/xml').send(relayTwiml(session, TRAINING_NOTICE, deps.openingVoice(session)));
     } catch (err) {
       req.log.error({ err }, 'voice webhook failed to register session');
       return reply.code(200).type('text/xml').send(buildUnavailableTwiml());
+    }
+  });
+
+  // Twilio requests this when a <Connect><ConversationRelay> session ends (handoff or call end).
+  app.post(CONNECT_ACTION_PATH, async (req, reply) => {
+    const verified = await verifiedParams(deps, req, reply);
+    if (!verified) return reply;
+    const str = (k: string) => {
+      const v = verified.params[k];
+      return typeof v === 'string' ? v : undefined;
+    };
+    try {
+      const result = await deps.handoffs.onConnectEnded(deps.tenant, {
+        callSid: verified.callSid,
+        sessionStatus: str('SessionStatus'),
+        handoffData: str('HandoffData'),
+      });
+      req.log.info({ kind: result.kind, sessionStatus: str('SessionStatus') }, 'connect action handled');
+      if (result.kind === 'connect') {
+        return await reply.type('text/xml').send(relayTwiml(result.session, result.greeting, result.persona.voice));
+      }
+      return await reply.type('text/xml').send(buildHangupTwiml(result.message));
+    } catch (err) {
+      req.log.error({ err }, 'connect action failed');
+      return reply.code(200).type('text/xml').send(buildHangupTwiml());
     }
   });
 }

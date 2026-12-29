@@ -41,5 +41,10 @@
     "partial": "You got your day. Don't forget what you promised.",
     "failure": "That's it. Call's over."
   },
+  "handoff": {
+    "bridgeLine": "Fine, I'll put Mara back on. Hold.",
+    "refusalLines": ["I'm the one in charge, friend. There's nobody above me.", "You're talking to the top. Get used to it."],
+    "greeting": "Dale here. Mara tells me you want to talk to the boss. Talk."
+  },
   "maxSpeechChars": 240
 }

@@ -3,6 +3,7 @@ import { assessUtterance } from '../safety/detect.js';
 import { EMERGENCY_MESSAGE, STOP_MESSAGE } from '../safety/notices.js';
 import type { SessionRecord, TenantContext } from '../store/types.js';
 import { parseInbound, serializeOutbound, type OutboundMessage, type PromptMessage } from '../voice/messages.js';
+import type { HandoffController } from '../handoffs/controller.js';
 import type { DialogueService } from './dialogue-service.js';
 import type { SessionService, Timers } from './session-service.js';
 
@@ -26,6 +27,9 @@ export interface RelayConnectionDeps {
   silenceTimeoutMs: number;
   /** Silence prompts before the call ends. */
   silenceMaxPrompts: number;
+  handoffs: HandoffController;
+  /** Delay between the bridge line and the Relay `end` that starts a handoff. */
+  handoffEndDelayMs: number;
 }
 
 /** Handles one Conversation Relay WebSocket connection. */
@@ -36,6 +40,8 @@ export class RelayConnection {
   private endRequested = false;
   /** Set once the fiction is over; later caller speech hears this again. */
   private stoppedMessage: string | undefined;
+  private handoffStarted = false;
+  private pendingHandoffId: string | undefined;
   private endTimer: unknown;
   private silenceTimer: unknown;
   private silencePrompts = 0;
@@ -110,6 +116,7 @@ export class RelayConnection {
     if (claimed !== undefined && claimed !== session.correlationId) {
       this.log.warn('setup correlationId parameter does not match the session');
     }
+    if (result.handoffConnected === true) this.deps.handoffs.connected(session.id);
     this.log.info(
       { resumed: result.resumed, duplicate: result.duplicate, connectionCount: session.connectionCount },
       'relay connection attached',
@@ -120,22 +127,23 @@ export class RelayConnection {
     if (msg.last !== true) return;
     this.cancelSilence();
     this.silencePrompts = 0;
-    if (this.stoppedMessage !== undefined) {
-      // The fiction is over. Repeat the final message; never resume the character.
-      this.send({ type: 'text', token: this.stoppedMessage, last: true, interruptible: false });
-      return;
-    }
     if (this.endRequested) return;
 
     // Log length only. Transcripts are not persisted before consent (decision Q5).
     this.log.info({ promptChars: msg.voicePrompt.length }, 'caller turn received');
 
-    // Safety runs first and deterministically. No model or scenario call happens for these turns.
+    // Safety runs first and deterministically, even after a stop or during a handoff.
+    // No model or scenario call happens for these turns.
     const safety = assessUtterance(msg.voicePrompt);
     if (safety.kind === 'emergency') {
       this.log.warn({ matched: safety.matched }, 'emergency indicator: stopping simulation');
       await this.deps.sessions.stop(this.deps.tenant, session.id, 'SAFETY_STOPPED', 'emergency_indicator');
       this.finish(EMERGENCY_MESSAGE, 'emergency_indicator');
+      return;
+    }
+    if (this.stoppedMessage !== undefined) {
+      // The fiction is over or handing over. Repeat the final message; never resume the character.
+      this.send({ type: 'text', token: this.stoppedMessage, last: true, interruptible: false });
       return;
     }
     if (safety.kind === 'stop') {
@@ -160,12 +168,47 @@ export class RelayConnection {
       this.finish(result.speech, result.endReason);
       return;
     }
+    if (result.handoff) {
+      await this.startHandoff(session, result.speech, result.handoff);
+      return;
+    }
     this.send({ type: 'text', token: result.speech, last: true });
     this.armSilence();
   }
 
+  /**
+   * Speaks the bridge line, moves the session to HANDOFF_PENDING, and after a delay ends this
+   * Relay session with handoffData. This connection never speaks again, so two characters
+   * cannot talk over each other (AC6.4).
+   */
+  private async startHandoff(
+    session: SessionRecord,
+    bridgeLine: string,
+    handoff: { handoffId: string; handoffData: string },
+  ): Promise<void> {
+    const started = await this.deps.sessions.beginHandoff(this.deps.tenant, session.id, handoff.handoffId);
+    if (!started) {
+      this.log.warn('could not start handoff; session not active');
+      return;
+    }
+    this.handoffStarted = true;
+    this.pendingHandoffId = handoff.handoffId;
+    this.stoppedMessage = bridgeLine;
+    this.send({ type: 'text', token: bridgeLine, last: true, interruptible: false });
+    this.endTimer = this.deps.timers.setTimeout(() => {
+      this.endTimer = undefined;
+      this.endRequested = true;
+      this.send({ type: 'end', handoffData: handoff.handoffData });
+      this.deps.handoffs.armTimeout(this.deps.tenant, session.id, handoff.handoffId);
+      this.log.info({ handoffId: handoff.handoffId }, 'relay session ended for handoff');
+    }, this.deps.handoffEndDelayMs);
+  }
+
   /** Speaks a final message, then ends the Relay session after a delay. */
   private finish(message: string, reason: string): void {
+    // A later final message (for example an emergency after a stop) replaces any pending end.
+    if (this.endTimer !== undefined) this.deps.timers.clearTimeout(this.endTimer);
+    this.handoffStarted = false;
     this.stoppedMessage = message;
     this.send({ type: 'text', token: message, last: true, interruptible: false });
     // UNVERIFIED: whether an immediate `end` would cut off TTS playback. Wait before ending.
@@ -235,12 +278,18 @@ export class RelayConnection {
       this.endTimer = undefined;
     }
     if (this.session === undefined) return;
+    if (this.handoffStarted && !this.endRequested && this.pendingHandoffId !== undefined) {
+      // The socket closed before the handoff `end` was sent (for example the caller hung up).
+      // The timeout ends the session if Twilio never reports back.
+      this.deps.handoffs.armTimeout(this.deps.tenant, this.session.id, this.pendingHandoffId);
+    }
     const expectedEnd = this.endRequested || code === 1000;
     await this.deps.sessions.connectionClosed(this.deps.tenant, this.session.id, {
       reconnectExpected: this.deps.applicationReconnect && !expectedEnd,
       reason: expectedEnd ? 'ws_closed' : `ws_dropped_${String(code)}`,
     });
-    if (expectedEnd) this.deps.dialogue.endSession(this.session.id);
+    // During a handoff the memory must survive for the next character.
+    if (expectedEnd && !this.handoffStarted) this.deps.dialogue.endSession(this.session.id);
     this.log.info({ code }, 'relay connection closed');
   }
 

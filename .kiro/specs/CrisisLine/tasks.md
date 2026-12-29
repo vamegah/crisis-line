@@ -67,12 +67,12 @@ Dep: Phase 2 approved. LIVE parts need Q2 and an LLM key.
 
 Dep: Phase 3 approved.
 
-- [ ] **P4.1** Handoff rule schema and engine check. Req: R6.1, R6.2. Dep: P2.2.
-- [ ] **P4.2** Context transfer builder with canary test. Req: R6.3. Dep: P3.2. Security: High.
-- [ ] **P4.3** Controller, events, timeout and recovery. Req: R6.4, R6.5, R6.6. Dep: P4.1.
-- [ ] **P4.4** `<Connect action>` handler returning next TwiML. Req: R6.7. Dep: P4.3, P1.6. Security: High (signature, session binding).
-- [ ] **P4.5** LIVE spike [Q4]: confirm the `end` plus `<Connect>` path and test whether `config` can switch voice. Record result in `docs/integration-evidence.md` and `docs/decisions/`. Dep: P4.4.
-- [ ] **P4.G** Phase gate. STOP.
+- [x] **P4.1** Handoff rule schema and engine check. Req: R6.1, R6.2. Dep: P2.2.
+- [x] **P4.2** Context transfer builder with canary test. Req: R6.3. Dep: P3.2. Security: High.
+- [x] **P4.3** Controller, events, timeout and recovery. Req: R6.4, R6.5, R6.6. Dep: P4.1.
+- [x] **P4.4** `<Connect action>` handler returning next TwiML. Req: R6.7. Dep: P4.3, P1.6. Security: High (signature, session binding).
+- [ ] **P4.5** LIVE spike [Q4]: confirm the `end` plus `<Connect>` path and test whether `config` can switch voice. Record result in `docs/integration-evidence.md` and `docs/decisions/`. Dep: P4.4. DEFERRED to the end (decision 0002).
+- [x] **P4.G** Phase gate. STOP. Passed 2026-12-29 on offline evidence (docs/implementation/phase-reports/phase-4.md). P4.5 deferred; AC6.7 open.
 
 ## Phase 5 — Persistence and memory (R7)
 

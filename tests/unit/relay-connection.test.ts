@@ -1,24 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ConversationMemory } from '../../src/memory/conversation.js';
 import { EMERGENCY_MESSAGE, STOP_MESSAGE } from '../../src/safety/notices.js';
-import { DialogueService } from '../../src/simulation/dialogue-service.js';
 import { RelayConnection, type RelayTransport } from '../../src/simulation/relay-connection.js';
-import { ScenarioService } from '../../src/simulation/scenario-service.js';
-import { SessionService } from '../../src/simulation/session-service.js';
-import { InMemorySessionRepository } from '../../src/store/memory.js';
-import {
-  DEMO_SCENARIO,
-  FakeClock,
-  FakeDialogueModel,
-  FakeTimers,
-  LogSink,
-  makeLogger,
-  makePersonas,
-  makeRegistry,
-  persona,
-  sequentialIds,
-  testCallSid,
-} from '../helpers.js';
+import { makeStack, persona, testCallSid, waitFor } from '../helpers.js';
 
 const T = { tenantId: 'tenant-a' };
 
@@ -34,32 +17,7 @@ class FakeTransport implements RelayTransport {
 }
 
 async function setup(opts: { silenceTimeoutMs?: number; silenceMaxPrompts?: number } = {}) {
-  const repo = new InMemorySessionRepository();
-  const sink = new LogSink();
-  const logger = makeLogger(sink);
-  const clock = new FakeClock();
-  const timers = new FakeTimers();
-  const sessions = new SessionService({
-    repo,
-    clock,
-    newId: sequentialIds(),
-    timers,
-    logger,
-    reconnectGraceMs: 1000,
-    defaultScenario: DEMO_SCENARIO,
-  });
-  const scenarios = new ScenarioService({ registry: makeRegistry(), events: repo, clock, logger });
-  const model = new FakeDialogueModel();
-  const memory = new ConversationMemory();
-  const dialogue = new DialogueService({
-    scenarios,
-    personas: makePersonas(),
-    model,
-    memory,
-    logger,
-    modelTimeoutMs: 1000,
-    maxConsecutiveFailures: 3,
-  });
+  const { repo, sink, logger, timers, sessions, scenarios, model, memory, handoffs, dialogue } = makeStack();
   const session = await sessions.registerCall(T, testCallSid(1));
   const transport = new FakeTransport();
   const conn = new RelayConnection({
@@ -73,6 +31,8 @@ async function setup(opts: { silenceTimeoutMs?: number; silenceMaxPrompts?: numb
     safetyEndDelayMs: 5000,
     silenceTimeoutMs: opts.silenceTimeoutMs ?? 0,
     silenceMaxPrompts: opts.silenceMaxPrompts ?? 2,
+    handoffs,
+    handoffEndDelayMs: 4000,
   });
   const setupMsg = JSON.stringify({
     type: 'setup',
@@ -82,7 +42,7 @@ async function setup(opts: { silenceTimeoutMs?: number; silenceMaxPrompts?: numb
   });
   const prompt = (voicePrompt: string) => JSON.stringify({ type: 'prompt', voicePrompt, last: true });
   const settle = () => new Promise((r) => setTimeout(r, 0));
-  return { repo, sink, sessions, scenarios, session, transport, conn, setupMsg, timers, model, memory, prompt, settle };
+  return { repo, sink, sessions, scenarios, session, transport, conn, setupMsg, timers, model, memory, prompt, settle, handoffs };
 }
 
 describe('RelayConnection (P1.9, P3.6, AC1.3, AC1.6)', () => {
@@ -252,5 +212,91 @@ describe('safety checks in the turn pipeline (P2.8, AC2.2, AC2.3)', () => {
     expect(timers.pending.size).toBe(1);
     await conn.onClose(1000);
     expect(timers.pending.size).toBe(0);
+  });
+});
+
+/** Drives the demo call into rapport-building, where the escalate-to-dale handoff is allowed. */
+async function toRapport(s: Awaited<ReturnType<typeof setup>>): Promise<void> {
+  s.model.reply({ speech: 'Talk.' });
+  await s.conn.handleRaw(s.setupMsg);
+  await s.conn.handleRaw(s.prompt('Hello.'));
+  s.model.reply({ speech: 'Go on.', observations: [{ signal: 'acknowledged-emotion', quote: 'i hear you' }] });
+  await s.conn.handleRaw(s.prompt('I hear you.'));
+  s.transport.sent.length = 0;
+}
+
+describe('character handoff over the relay (P4.2, P4.3, AC6.1, AC6.4)', () => {
+  it('speaks the bridge line, then ends the Relay session with handoffData', async () => {
+    const s = await setup();
+    await toRapport(s);
+    const calls = s.model.inputs.length;
+    await s.conn.handleRaw(s.prompt('Can I speak to your boss?'));
+    expect(s.model.inputs.length).toBe(calls);
+    expect(s.transport.sent).toEqual([
+      { type: 'text', token: persona('mara-voss').handoff.bridgeLine, last: true, interruptible: false },
+    ]);
+    expect((await s.repo.findById(T, s.session.id))?.status).toBe('HANDOFF_PENDING');
+    expect((await s.scenarios.load(T, s.session)).state.pendingHandoff?.to).toBe('dale-pruitt');
+
+    s.timers.runAll();
+    const end = s.transport.sent.at(-1);
+    expect(end?.type).toBe('end');
+    expect(JSON.parse(String(end?.handoffData))).toEqual({ v: 1, kind: 'handoff', handoffId: 'escalate-to-dale@6' });
+    expect(s.handoffs.hasPendingTimer(s.session.id)).toBe(true);
+  });
+
+  it('never lets the first character speak again once the handoff started (AC6.4)', async () => {
+    const s = await setup();
+    await toRapport(s);
+    await s.conn.handleRaw(s.prompt('Let me talk to your supervisor.'));
+    await s.conn.handleRaw(s.prompt('Hello? Are you still there?'));
+    const bridge = persona('mara-voss').handoff.bridgeLine;
+    expect(s.transport.sent.map((m) => m.token)).toEqual([bridge, bridge]);
+    s.timers.runAll();
+    await s.conn.handleRaw(s.prompt('Hello?'));
+    expect(s.transport.sent.at(-1)?.type).toBe('end');
+  });
+
+  it('an emergency during a handoff still stops the simulation and cancels the handoff end', async () => {
+    const s = await setup();
+    await toRapport(s);
+    await s.conn.handleRaw(s.prompt('I need to speak to your boss.'));
+    await s.conn.handleRaw(s.prompt('this is a real emergency'));
+    expect(s.transport.sent.at(-1)).toEqual({ type: 'text', token: EMERGENCY_MESSAGE, last: true, interruptible: false });
+    expect((await s.repo.findById(T, s.session.id))?.status).toBe('SAFETY_STOPPED');
+    s.timers.runAll();
+    await s.settle();
+    expect(s.transport.sent.at(-1)).toEqual({ type: 'end' });
+  });
+
+  it('refuses the request in character before contact is established, and stays connected', async () => {
+    const s = await setup();
+    await s.conn.handleRaw(s.setupMsg);
+    await s.conn.handleRaw(s.prompt('Can I speak to your boss?'));
+    expect(persona('mara-voss').handoff.refusalLines).toContain(s.transport.sent[0]?.token);
+    expect(s.transport.sent[0]?.interruptible).toBeUndefined();
+    expect((await s.repo.findById(T, s.session.id))?.status).toBe('ACTIVE');
+  });
+
+  it('keeps conversation memory when the old socket closes during a handoff', async () => {
+    const s = await setup();
+    await toRapport(s);
+    await s.conn.handleRaw(s.prompt('Can I speak to your boss?'));
+    s.timers.runAll();
+    await s.conn.onClose(1000);
+    expect(s.memory.history(s.session.id).length).toBeGreaterThan(0);
+    expect((await s.repo.findById(T, s.session.id))?.status).toBe('HANDOFF_PENDING');
+  });
+
+  it('arms the handoff timeout if the socket closes before the handoff end is sent', async () => {
+    const s = await setup();
+    await toRapport(s);
+    await s.conn.handleRaw(s.prompt('Can I speak to your boss?'));
+    await s.conn.onClose(1006);
+    expect(s.handoffs.hasPendingTimer(s.session.id)).toBe(true);
+    s.timers.runAll();
+    await waitFor(async () => (await s.repo.findById(T, s.session.id))?.status === 'ENDED');
+    const ended = await s.repo.findById(T, s.session.id);
+    expect(ended?.endReason).toBe('handoff_timeout');
   });
 });

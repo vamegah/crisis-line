@@ -1,55 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { ConversationMemory } from '../../src/memory/conversation.js';
-import { DialogueService, MODEL_UNAVAILABLE_MESSAGE } from '../../src/simulation/dialogue-service.js';
-import { ScenarioService } from '../../src/simulation/scenario-service.js';
-import { SessionService } from '../../src/simulation/session-service.js';
-import { InMemorySessionRepository } from '../../src/store/memory.js';
-import {
-  DEMO_SCENARIO,
-  FakeClock,
-  FakeDialogueModel,
-  FakeTimers,
-  HANG,
-  LogSink,
-  makeLogger,
-  makePersonas,
-  makeRegistry,
-  persona,
-  sequentialIds,
-  testCallSid,
-} from '../helpers.js';
+import { MODEL_UNAVAILABLE_MESSAGE } from '../../src/simulation/dialogue-service.js';
+import { HANG, makeStack, persona, testCallSid } from '../helpers.js';
 
 const T = { tenantId: 'tenant-a' };
 
 async function setup(opts: { timeoutMs?: number; maxFailures?: number } = {}) {
-  const repo = new InMemorySessionRepository();
-  const logger = makeLogger(new LogSink());
-  const clock = new FakeClock();
-  const sessions = new SessionService({
-    repo,
-    clock,
-    newId: sequentialIds(),
-    timers: new FakeTimers(),
-    logger,
-    reconnectGraceMs: 1000,
-    defaultScenario: DEMO_SCENARIO,
-  });
-  const scenarios = new ScenarioService({ registry: makeRegistry(), events: repo, clock, logger });
-  const model = new FakeDialogueModel();
-  const memory = new ConversationMemory();
-  const dialogue = new DialogueService({
-    scenarios,
-    personas: makePersonas(),
-    model,
-    memory,
-    logger,
-    modelTimeoutMs: opts.timeoutMs ?? 1000,
-    maxConsecutiveFailures: opts.maxFailures ?? 3,
-  });
+  const stack = makeStack({ modelTimeoutMs: opts.timeoutMs ?? 1000, maxFailures: opts.maxFailures ?? 3 });
+  const { dialogue, model, memory, sessions, scenarios, repo, handoffs } = stack;
   const session = await sessions.registerCall(T, testCallSid(1));
   const turn = (text: string) => dialogue.handleTurn(T, session, text);
   const state = async () => (await scenarios.load(T, session)).state;
-  return { dialogue, model, memory, session, turn, state, repo };
+  return { dialogue, model, memory, session, turn, state, repo, scenarios, sessions, handoffs };
 }
 
 const mara = persona('mara-voss');

@@ -44,6 +44,8 @@ const EnvSchema = z
     RECONNECT_GRACE_MS: z.coerce.number().int().min(0).max(120_000).default(15_000),
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(30),
     SAFETY_END_DELAY_MS: z.coerce.number().int().min(0).max(60_000).default(12_000),
+    HANDOFF_END_DELAY_MS: z.coerce.number().int().min(0).max(30_000).default(4_000),
+    HANDOFF_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(120_000).default(20_000),
     SILENCE_TIMEOUT_MS: z.coerce.number().int().min(0).max(120_000).default(15_000),
     SILENCE_MAX_PROMPTS: z.coerce.number().int().min(0).max(10).default(2),
     MODEL_TIMEOUT_MS: z.coerce.number().int().min(500).max(60_000).default(8_000),
@@ -94,6 +96,8 @@ export interface AppConfig {
   reconnectGraceMs: number;
   rateLimitPerMinute: number;
   safetyEndDelayMs: number;
+  handoffEndDelayMs: number;
+  handoffTimeoutMs: number;
   silenceTimeoutMs: number;
   silenceMaxPrompts: number;
   modelTimeoutMs: number;
@@ -141,6 +145,8 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     reconnectGraceMs: e.RECONNECT_GRACE_MS,
     rateLimitPerMinute: e.RATE_LIMIT_PER_MINUTE,
     safetyEndDelayMs: e.SAFETY_END_DELAY_MS,
+    handoffEndDelayMs: e.HANDOFF_END_DELAY_MS,
+    handoffTimeoutMs: e.HANDOFF_TIMEOUT_MS,
     silenceTimeoutMs: e.SILENCE_TIMEOUT_MS,
     silenceMaxPrompts: e.SILENCE_MAX_PROMPTS,
     modelTimeoutMs: e.MODEL_TIMEOUT_MS,
