@@ -54,6 +54,12 @@ const EnvSchema = z
     DIALOGUE_PROVIDER: z.enum(['offline']).default('offline'),
 
     DATABASE_PATH: z.string().min(1).default('./data/crisisline.sqlite'),
+    /** HMAC secret for pseudonymous trainee keys. Unset: calls are not linked to a trainee. */
+    TRAINEE_KEY_SECRET: optionalString.pipe(z.string().min(32, 'must be at least 32 characters').optional()),
+    TRANSCRIPT_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
+    AUDIT_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
+    /** 0 disables the scheduled purge. */
+    PURGE_INTERVAL_MS: z.coerce.number().int().min(0).max(604_800_000).default(3_600_000),
     DEFAULT_SCENARIO_ID: z.string().min(1).default('harbor-freight-ransomware'),
     DEFAULT_SCENARIO_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/).default('1.0.0'),
   })
@@ -105,6 +111,9 @@ export interface AppConfig {
   dialogueProvider: 'offline';
   databasePath: string;
   defaultScenario: { id: string; version: string };
+  traineeKeySecret: string | undefined;
+  retention: { transcriptDays: number; auditDays: number };
+  purgeIntervalMs: number;
 }
 
 export class ConfigError extends Error {
@@ -154,10 +163,13 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     dialogueProvider: e.DIALOGUE_PROVIDER,
     databasePath: e.DATABASE_PATH,
     defaultScenario: { id: e.DEFAULT_SCENARIO_ID, version: e.DEFAULT_SCENARIO_VERSION },
+    traineeKeySecret: e.TRAINEE_KEY_SECRET,
+    retention: { transcriptDays: e.TRANSCRIPT_RETENTION_DAYS, auditDays: e.AUDIT_RETENTION_DAYS },
+    purgeIntervalMs: e.PURGE_INTERVAL_MS,
   };
 }
 
 /** Values that must never appear in logs. */
 export function secretValues(config: AppConfig): string[] {
-  return [config.twilioAuthToken].filter((s) => s.length > 0);
+  return [config.twilioAuthToken, config.traineeKeySecret ?? ''].filter((s) => s.length > 0);
 }

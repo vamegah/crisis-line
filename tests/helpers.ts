@@ -11,6 +11,9 @@ import { DialogueService } from '../src/simulation/dialogue-service.js';
 import { ScenarioService } from '../src/simulation/scenario-service.js';
 import { SessionService, type Clock, type Timers } from '../src/simulation/session-service.js';
 import { InMemorySessionRepository } from '../src/store/memory.js';
+import type { Store } from '../src/store/types.js';
+import { ConsentService } from '../src/consent/service.js';
+import { TranscriptService } from '../src/memory/transcript.js';
 
 export const DEMO_SCENARIO = { id: 'harbor-freight-ransomware', version: '1.0.0' };
 
@@ -82,6 +85,8 @@ export function demoScenario(): ScenarioDefinition {
 
 /** Dummy token for tests only. It doubles as a log canary: it must never appear in log output. */
 export const TEST_AUTH_TOKEN = 'canary-auth-token-0f1e2d3c4b5a69788796a5b4c3d2e1f0';
+/** Dummy trainee key secret for tests only; also a log canary. */
+export const TEST_TRAINEE_SECRET = 'canary-trainee-secret-1a2b3c4d5e6f708192a3b4c5d6e7f8091';
 export const TEST_BASE_URL = 'https://crisisline.test';
 /** Fictional numbers in the reserved 555-0100..0199 range. */
 export const FICTIONAL_CALLER = '+12065550142';
@@ -99,6 +104,8 @@ export function makeConfig(overrides: Record<string, string> = {}): AppConfig {
     RECONNECT_GRACE_MS: '1000',
     DATABASE_PATH: ':memory:',
     SILENCE_TIMEOUT_MS: '0',
+    TRAINEE_KEY_SECRET: TEST_TRAINEE_SECRET,
+    PURGE_INTERVAL_MS: '0',
     ...overrides,
   });
 }
@@ -120,7 +127,7 @@ export class LogSink {
   }
 }
 
-export function makeLogger(sink: LogSink, secrets: string[] = [TEST_AUTH_TOKEN]) {
+export function makeLogger(sink: LogSink, secrets: string[] = [TEST_AUTH_TOKEN, TEST_TRAINEE_SECRET]) {
   return createLogger({ level: 'debug', secrets, dest: sink });
 }
 
@@ -154,8 +161,10 @@ export class FakeTimers implements Timers {
 }
 
 /** Builds the session, scenario, dialogue and handoff services over an in-memory store. */
-export function makeStack(opts: { modelTimeoutMs?: number; maxFailures?: number; handoffTimeoutMs?: number } = {}) {
-  const repo = new InMemorySessionRepository();
+export function makeStack(
+  opts: { modelTimeoutMs?: number; maxFailures?: number; handoffTimeoutMs?: number; memoryTurns?: number; repo?: Store } = {},
+) {
+  const repo = opts.repo ?? new InMemorySessionRepository();
   const sink = new LogSink();
   const logger = makeLogger(sink);
   const clock = new FakeClock();
@@ -171,12 +180,15 @@ export function makeStack(opts: { modelTimeoutMs?: number; maxFailures?: number;
   });
   const scenarios = new ScenarioService({ registry: makeRegistry(), events: repo, clock, logger });
   const model = new FakeDialogueModel();
-  const memory = new ConversationMemory();
+  const memory = new ConversationMemory(opts.memoryTurns ?? 20);
+  const transcripts = new TranscriptService({ repo, clock, logger });
+  const consent = new ConsentService({ repo, clock, logger, maxUnclearAnswers: 1 });
   const handoffs = new HandoffController({
     scenarios,
     sessions,
     personas: makePersonas(),
     memory,
+    transcripts,
     timers,
     logger,
     timeoutMs: opts.handoffTimeoutMs ?? 20_000,
@@ -190,8 +202,9 @@ export function makeStack(opts: { modelTimeoutMs?: number; maxFailures?: number;
     modelTimeoutMs: opts.modelTimeoutMs ?? 1000,
     maxConsecutiveFailures: opts.maxFailures ?? 3,
     handoffs,
+    transcripts,
   });
-  return { repo, sink, logger, clock, timers, sessions, scenarios, model, memory, handoffs, dialogue };
+  return { repo, sink, logger, clock, timers, sessions, scenarios, model, memory, handoffs, dialogue, transcripts, consent };
 }
 
 export function sequentialIds(prefix = 'id'): () => string {

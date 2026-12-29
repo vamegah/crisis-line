@@ -130,7 +130,7 @@ describe('SqliteStore file persistence (P2.7)', () => {
     first.close();
 
     const second = new SqliteStore(path);
-    expect(second.schemaVersions()).toEqual([1]);
+    expect(second.schemaVersions()).toEqual([1, 2]);
     expect(await second.findById(A, 's-1')).toMatchObject({ callSid: testCallSid(1) });
     expect(await second.listScenarioEvents(A, 's-1')).toHaveLength(1);
     second.close();

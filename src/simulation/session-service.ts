@@ -36,7 +36,7 @@ export class SessionService {
   }
 
   /** Called from the voice webhook. Idempotent per (tenant, callSid). */
-  async registerCall(ctx: TenantContext, callSid: string): Promise<SessionRecord> {
+  async registerCall(ctx: TenantContext, callSid: string, opts: { traineeId?: string } = {}): Promise<SessionRecord> {
     const now = this.nowIso();
     const { session, created } = await this.deps.repo.getOrCreateByCallSid(ctx, {
       callSid,
@@ -45,6 +45,7 @@ export class SessionService {
       scenarioId: this.deps.defaultScenario.id,
       scenarioVersion: this.deps.defaultScenario.version,
       now,
+      ...(opts.traineeId === undefined ? {} : { traineeId: opts.traineeId }),
     });
     await this.deps.repo.appendEvent(ctx, {
       sessionId: session.id,

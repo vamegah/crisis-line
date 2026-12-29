@@ -38,6 +38,8 @@ export function buildConversationRelayTwiml(input: RelayTwimlInput): string {
     ['ignoreBackchannel', relay.ignoreBackchannel === undefined ? undefined : String(relay.ignoreBackchannel)],
     ['turnDetection', relay.turnDetection === undefined ? undefined : String(relay.turnDetection)],
     ['turnMinSilence', relay.turnMinSilenceMs === undefined ? undefined : String(relay.turnMinSilenceMs)],
+    // Needed for "press 1 to agree" consent (documented attribute, see integration-evidence.md).
+    ['dtmfDetection', 'true'],
   ];
   const attrText = attrs
     .filter((a): a is [string, string] => a[1] !== undefined)

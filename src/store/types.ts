@@ -23,7 +23,13 @@ export interface SessionRecord {
   updatedAt: string;
   endedAt: string | undefined;
   endReason: string | undefined;
+  /** Pseudonymous trainee id (random, not derived from the phone number). Unset when unknown. */
+  readonly traineeId: string | undefined;
+  /** Transcript consent (AC2.5). Nothing is written to `transcript_turns` unless `granted`. */
+  consentStatus: ConsentStatus;
 }
+
+export type ConsentStatus = 'pending' | 'granted' | 'declined';
 
 export interface LifecycleEvent {
   readonly sessionId: string;
@@ -44,6 +50,7 @@ export interface NewSessionInput {
   scenarioId: string;
   scenarioVersion: string;
   now: string;
+  traineeId?: string;
 }
 
 export interface SessionRepository {
@@ -88,4 +95,90 @@ export interface ScenarioEventRepository {
   listScenarioEvents(ctx: TenantContext, sessionId: string): Promise<StoredScenarioEvent[]>;
 }
 
-export type Store = SessionRepository & ScenarioEventRepository;
+export interface TraineeRecord {
+  readonly id: string;
+  readonly tenantId: string;
+  /** HMAC of the caller number with a server secret. The raw number is never stored. */
+  readonly callerKey: string;
+  readonly createdAt: string;
+}
+
+export interface ConsentRecord {
+  readonly sessionId: string;
+  readonly kind: 'transcript';
+  /** `none` means no usable answer was given; it is recorded as declined. */
+  readonly method: 'dtmf' | 'voice' | 'none';
+  readonly outcome: 'granted' | 'declined';
+  readonly at: string;
+}
+
+/** One persisted transcript turn. `text` is always redacted before it reaches the store. */
+export interface TranscriptTurn {
+  readonly sessionId: string;
+  /** Engine turn id (`T<seq>` trainee, `N<seq>` npc) or `G<seq>` for a handoff greeting. */
+  readonly turnId: string;
+  readonly speaker: 'trainee' | 'npc';
+  readonly characterId: string | undefined;
+  readonly text: string;
+  readonly at: string;
+}
+
+export interface SessionSummary {
+  readonly sessionId: string;
+  readonly summary: string;
+  readonly at: string;
+}
+
+/**
+ * Audit entry. Append-only by application convention (no UPDATE; DELETE only by the retention
+ * purge). SQLite does not enforce this, so it is not called immutable (AC7.7).
+ * `details` is JSON with ids and counts only: never names, numbers or speech.
+ */
+export interface AuditEntry {
+  readonly seq: number;
+  readonly actor: string;
+  readonly action: string;
+  readonly target: string;
+  readonly details: string;
+  readonly correlationId: string | undefined;
+  readonly at: string;
+}
+
+export interface PurgeCutoffs {
+  /** Transcript turns and summaries older than this ISO time are deleted. */
+  transcriptsBefore: string;
+  /** Audit entries older than this ISO time are deleted. */
+  auditBefore: string;
+}
+
+export interface PurgeCounts {
+  transcriptTurns: number;
+  summaries: number;
+  auditEntries: number;
+}
+
+export interface TraineeDeletionCounts {
+  sessions: number;
+  transcriptTurns: number;
+  consents: number;
+}
+
+export interface PrivacyRepository {
+  /** Idempotent per (tenant, callerKey). */
+  getOrCreateTrainee(ctx: TenantContext, input: { callerKey: string; newId: string; now: string }): Promise<TraineeRecord>;
+  findTrainee(ctx: TenantContext, id: string): Promise<TraineeRecord | undefined>;
+  listSessionsByTrainee(ctx: TenantContext, traineeId: string): Promise<SessionRecord[]>;
+  recordConsent(ctx: TenantContext, consent: ConsentRecord): Promise<void>;
+  listConsents(ctx: TenantContext, sessionId: string): Promise<ConsentRecord[]>;
+  appendTranscript(ctx: TenantContext, turn: TranscriptTurn): Promise<void>;
+  listTranscript(ctx: TenantContext, sessionId: string): Promise<TranscriptTurn[]>;
+  saveSummary(ctx: TenantContext, summary: SessionSummary): Promise<void>;
+  getSummary(ctx: TenantContext, sessionId: string): Promise<SessionSummary | undefined>;
+  appendAudit(ctx: TenantContext, entry: Omit<AuditEntry, 'seq'>): Promise<AuditEntry>;
+  listAudit(ctx: TenantContext): Promise<AuditEntry[]>;
+  purgeExpired(ctx: TenantContext, cutoffs: PurgeCutoffs): Promise<PurgeCounts>;
+  /** Deletes the trainee, their sessions and everything recorded for those sessions. */
+  deleteTrainee(ctx: TenantContext, traineeId: string): Promise<TraineeDeletionCounts>;
+}
+
+export type Store = SessionRepository & ScenarioEventRepository & PrivacyRepository;

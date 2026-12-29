@@ -7,8 +7,12 @@ import type { AppConfig } from './config/env.js';
 import { createTwilioSignatureValidator, type SignatureValidator } from './adapters/twilio/signature.js';
 import type { DialogueModel } from './characters/dialogue-types.js';
 import type { PersonaRegistry } from './characters/persona.js';
+import { ConsentService } from './consent/service.js';
 import { HandoffController } from './handoffs/controller.js';
 import { ConversationMemory } from './memory/conversation.js';
+import { TranscriptService } from './memory/transcript.js';
+import { RetentionService } from './privacy/retention.js';
+import { callerKey } from './privacy/trainee-key.js';
 import type { ScenarioRegistry } from './scenarios/registry.js';
 import { DialogueService } from './simulation/dialogue-service.js';
 import { ScenarioService } from './simulation/scenario-service.js';
@@ -42,6 +46,9 @@ export interface BuiltApp {
   dialogue: DialogueService;
   memory: ConversationMemory;
   handoffs: HandoffController;
+  consent: ConsentService;
+  transcripts: TranscriptService;
+  retention: RetentionService;
 }
 
 export class MissingDefaultScenarioError extends Error {
@@ -90,11 +97,21 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   });
   const scenarios = new ScenarioService({ registry: deps.registry, events: deps.store, clock, logger: deps.logger });
   const memory = new ConversationMemory();
+  const transcripts = new TranscriptService({ repo: deps.store, clock, logger: deps.logger });
+  const consent = new ConsentService({ repo: deps.store, clock, logger: deps.logger, maxUnclearAnswers: 1 });
+  const retention = new RetentionService({
+    repo: deps.store,
+    clock,
+    logger: deps.logger,
+    // One configured tenant in CORE; a per-tenant settings table comes with the admin dashboard.
+    policyFor: (ctx) => (ctx.tenantId === tenant.tenantId ? config.retention : undefined),
+  });
   const handoffs = new HandoffController({
     scenarios,
     sessions,
     personas: deps.personas,
     memory,
+    transcripts,
     timers,
     logger: deps.logger,
     timeoutMs: config.handoffTimeoutMs,
@@ -108,7 +125,16 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     logger: deps.logger,
     modelTimeoutMs: config.modelTimeoutMs,
     maxConsecutiveFailures: config.modelMaxConsecutiveFailures,
+    transcripts,
   });
+  const secret = config.traineeKeySecret;
+  const traineeFor = async (from: string | undefined): Promise<string | undefined> => {
+    if (secret === undefined || from === undefined) return undefined;
+    const key = callerKey(secret, from);
+    if (key === undefined) return undefined;
+    const trainee = await deps.store.getOrCreateTrainee(tenant, { callerKey: key, newId: newId(), now: clock.now().toISOString() });
+    return trainee.id;
+  };
 
   registerHealthRoutes(app, { repo: deps.store });
   registerVoiceWebhook(app, {
@@ -123,6 +149,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
       const persona = def ? deps.personas.get(def.id, def.version, def.initialCharacter) : undefined;
       return persona?.voice ?? {};
     },
+    traineeFor,
   });
   attachRelayWebSocket(app, {
     wssUrl: websocketUrl(config),
@@ -138,8 +165,18 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     silenceMaxPrompts: config.silenceMaxPrompts,
     handoffs,
     handoffEndDelayMs: config.handoffEndDelayMs,
+    consent,
   });
 
+  if (config.purgeIntervalMs > 0) {
+    const stopPurge = retention.schedule(tenant, timers, config.purgeIntervalMs);
+    app.addHook('onClose', (_instance, done) => {
+      stopPurge();
+      done();
+    });
+  }
+  if (secret === undefined) deps.logger.warn('TRAINEE_KEY_SECRET not set: calls are not linked to trainees');
+
   deps.logger.info({ model: deps.model.name }, 'dialogue model configured');
-  return { app, sessions, scenarios, dialogue, memory, handoffs };
+  return { app, sessions, scenarios, dialogue, memory, handoffs, consent, transcripts, retention };
 }

@@ -2,6 +2,7 @@ import type { Logger } from 'pino';
 import { z } from 'zod';
 import { pickLine, type Persona, type PersonaRegistry } from '../characters/persona.js';
 import type { ConversationMemory } from '../memory/conversation.js';
+import type { TranscriptService } from '../memory/transcript.js';
 import type { ScenarioService } from '../simulation/scenario-service.js';
 import type { SessionService, Timers } from '../simulation/session-service.js';
 import type { SessionRecord, TenantContext } from '../store/types.js';
@@ -35,6 +36,7 @@ export interface HandoffControllerDeps {
   sessions: SessionService;
   personas: PersonaRegistry;
   memory: ConversationMemory;
+  transcripts: TranscriptService;
   timers: Timers;
   logger: Logger;
   timeoutMs: number;
@@ -65,9 +67,13 @@ export class HandoffController {
       authorized?.kind === 'handoff_authorized'
         ? fromPersona.handoff.bridgeLine
         : pickLine(fromPersona.handoff.refusalLines, r.state.npcTurns, memory.lastNpcLine(session.id));
-    await scenarios.apply(ctx, session, { type: 'npc_turn' });
+    const npc = await scenarios.apply(ctx, session, { type: 'npc_turn' });
     memory.append(session.id, { speaker: 'trainee', text: utterance });
     memory.append(session.id, { speaker: 'npc', text: line, characterId: from });
+    await this.deps.transcripts.record(ctx, session.id, [
+      { turnId: `T${String(before.state.lastSeq)}`, speaker: 'trainee', text: utterance },
+      { turnId: `N${String(npc.state.lastSeq)}`, speaker: 'npc', characterId: from, text: line },
+    ]);
 
     if (authorized?.kind !== 'handoff_authorized') {
       const rejected = r.records.find((x) => x.kind === 'handoff_rejected');
@@ -132,9 +138,13 @@ export class HandoffController {
       return { kind: 'hangup', message: HANDOFF_FAILED_MESSAGE };
     }
 
-    await this.deps.scenarios.apply(ctx, session, { type: 'handoff_completed', handoffId: pending.handoffId });
+    const done = await this.deps.scenarios.apply(ctx, session, { type: 'handoff_completed', handoffId: pending.handoffId });
     const persona = this.persona(session, pending.to);
     this.deps.memory.append(session.id, { speaker: 'npc', text: persona.handoff.greeting, characterId: pending.to });
+    // The greeting is spoken by TwiML, not counted as an engine turn; `G<seq>` marks it.
+    await this.deps.transcripts.record(ctx, session.id, [
+      { turnId: `G${String(done.state.lastSeq)}`, speaker: 'npc', characterId: pending.to, text: persona.handoff.greeting },
+    ]);
     // Keep waiting for the new Relay session to attach.
     this.armTimeout(ctx, session.id, pending.handoffId);
     log.info({ handoffId: pending.handoffId, to: pending.to }, 'handoff completed; connecting next character');

@@ -7,6 +7,8 @@ import { validateModelTurn } from '../characters/output.js';
 import { pickLine, type Persona, type PersonaRegistry } from '../characters/persona.js';
 import { buildDialogueInput } from '../characters/prompt.js';
 import type { ConversationMemory } from '../memory/conversation.js';
+import { buildSessionSummary } from '../memory/summary.js';
+import type { TranscriptService } from '../memory/transcript.js';
 import type { ScenarioState } from '../scenarios/engine.js';
 import type { SessionRecord, TenantContext } from '../store/types.js';
 import type { ScenarioService } from './scenario-service.js';
@@ -34,6 +36,7 @@ export interface DialogueServiceDeps {
   modelTimeoutMs: number;
   maxConsecutiveFailures: number;
   handoffs: HandoffController;
+  transcripts: TranscriptService;
 }
 
 /**
@@ -62,6 +65,7 @@ export class DialogueService {
     const persona = this.personaFor(session, state);
     const memory = this.deps.memory;
     const log = this.deps.logger.child({ correlationId: session.correlationId, sessionId: session.id });
+    await this.hydrate(ctx, session.id, state.npcTurns);
     const previous = memory.lastNpcLine(session.id);
 
     const kind = classifyUtterance(utterance);
@@ -82,7 +86,12 @@ export class DialogueService {
         : { speech: h.line, kind: 'handoff_refused' };
     }
 
-    const input = buildDialogueInput(def, persona, state, memory.history(session.id), utterance);
+    let summary: string | undefined;
+    if (memory.dropped(session.id) > 0) {
+      summary = buildSessionSummary(def, state);
+      await this.deps.transcripts.saveSummary(ctx, session.id, summary);
+    }
+    const input = buildDialogueInput(def, persona, state, memory.history(session.id), utterance, summary);
     let raw: string | undefined;
     try {
       raw = await generateWithTimeout(this.deps.model, input, this.deps.modelTimeoutMs);
@@ -137,6 +146,16 @@ export class DialogueService {
     this.failures.delete(sessionId);
   }
 
+  /**
+   * After a restart, memory is empty although the session has turns. Reload the history from
+   * the consented transcript of this session only (P5.2, AC7.6). Without consent there is no
+   * transcript and the character continues without earlier lines.
+   */
+  private async hydrate(ctx: TenantContext, sessionId: string, npcTurns: number): Promise<void> {
+    if (npcTurns === 0 || this.deps.memory.has(sessionId)) return;
+    this.deps.memory.load(sessionId, await this.deps.transcripts.history(ctx, sessionId));
+  }
+
   /** Applies the trainee turn, accepted disclosures and transitions, then the NPC turn. */
   private async recordTurn(
     ctx: TenantContext,
@@ -160,6 +179,11 @@ export class DialogueService {
     }
     this.deps.memory.append(session.id, { speaker: 'trainee', text: utterance });
     this.deps.memory.append(session.id, { speaker: 'npc', text: speech, characterId: speaker });
+    // Turn ids match the engine's turn_counted records, so scoring can cite them (R8.3).
+    await this.deps.transcripts.record(ctx, session.id, [
+      { turnId: `T${String(first.state.lastSeq)}`, speaker: 'trainee', text: utterance },
+      { turnId: `N${String(npc.state.lastSeq)}`, speaker: 'npc', characterId: speaker, text: speech },
+    ]);
     return state;
   }
 }

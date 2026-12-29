@@ -105,6 +105,13 @@ function closed(ws: WebSocket): Promise<void> {
   return new Promise((resolve) => ws.once('close', () => { resolve(); }));
 }
 
+/** Answers the consent question with DTMF 1 and waits for the confirmation line. */
+async function consent(ws: WebSocket): Promise<void> {
+  const reply = nextMessage(ws);
+  ws.send(JSON.stringify({ type: 'dtmf', digit: '1' }));
+  await reply;
+}
+
 describe('voice webhook (P1.6, AC1.1, AC1.4, AC2.1)', () => {
   it('returns Conversation Relay TwiML for a correctly signed request', async () => {
     const h = await start();
@@ -223,6 +230,7 @@ describe('relay websocket (P1.7, P1.12, AC1.2, AC1.3, AC1.7)', () => {
       }),
     );
     await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ACTIVE');
+    await consent(ws);
 
     h.model.reply({ speech: 'I am here. Are you the one who decides?' });
     const reply = nextMessage(ws);
@@ -325,6 +333,7 @@ describe('relay websocket (P1.7, P1.12, AC1.2, AC1.3, AC1.7)', () => {
     const ws = await connectRelay(h, sign(WSS_URL));
     ws.send(JSON.stringify({ type: 'setup', sessionId: 'VX1', callSid: testCallSid(1) }));
     await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ACTIVE');
+    await consent(ws);
     const reply = nextMessage(ws);
     ws.send(JSON.stringify({ type: 'prompt', voicePrompt: 'unique words for this check', last: true }));
     await reply;
@@ -346,6 +355,7 @@ describe('relay websocket (P1.7, P1.12, AC1.2, AC1.3, AC1.7)', () => {
     await postVoice(h, body, 'bad-signature');
     const ws = await connectRelay(h, sign(WSS_URL));
     ws.send(JSON.stringify({ type: 'setup', sessionId: 'VX1', callSid: testCallSid(1), from: FICTIONAL_CALLER }));
+    await consent(ws);
     const reply = nextMessage(ws);
     ws.send(JSON.stringify({ type: 'prompt', voicePrompt: 'private caller words', last: true }));
     await reply;
@@ -407,6 +417,7 @@ describe('character handoff through Connect action (P4.2, P4.3, AC6.1, AC6.4)', 
     const ws1 = await connectRelay(h, sign(WSS_URL));
     ws1.send(JSON.stringify({ type: 'setup', sessionId: 'VX1', callSid: testCallSid(1) }));
     await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ACTIVE');
+    await consent(ws1);
 
     h.model.reply({ speech: 'Talk.' });
     await prompt(ws1, 'Hello.');
@@ -453,6 +464,7 @@ describe('character handoff through Connect action (P4.2, P4.3, AC6.1, AC6.4)', 
     const ws = await connectRelay(h, sign(WSS_URL));
     ws.send(JSON.stringify({ type: 'setup', sessionId: 'VX1', callSid: testCallSid(1) }));
     await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ACTIVE');
+    await consent(ws);
     h.model.reply({ speech: 'Talk.' });
     await prompt(ws, 'Hello.');
     h.model.reply({ speech: 'Go on.', observations: [{ signal: 'acknowledged-emotion', quote: 'i hear you' }] });
@@ -466,6 +478,88 @@ describe('character handoff through Connect action (P4.2, P4.3, AC6.1, AC6.4)', 
     const s = await h.repo.findByCallSid(TENANT, testCallSid(1));
     expect(s?.status).toBe('ENDED');
     expect(s?.endReason).toBe('handoff_failed');
+    ws.close(1000);
+  });
+});
+
+describe('consent, transcripts and trainees over a call (P5.1, P5.4, P5.5, AC2.5, AC7.8)', () => {
+  async function openCall(h: Harness, from = FICTIONAL_CALLER) {
+    const body = { ...webhookBody(testCallSid(1)), From: from };
+    const res = await postVoice(h, body, sign(`${TEST_BASE_URL}/voice`, body));
+    const ws = await connectRelay(h, sign(WSS_URL));
+    ws.send(JSON.stringify({ type: 'setup', sessionId: 'VX1', callSid: testCallSid(1) }));
+    await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ACTIVE');
+    const session = await h.repo.findByCallSid(TENANT, testCallSid(1));
+    return { res, ws, session };
+  }
+  async function say(ws: WebSocket, voicePrompt: string) {
+    const reply = nextMessage(ws);
+    ws.send(JSON.stringify({ type: 'prompt', voicePrompt, last: true }));
+    return reply;
+  }
+
+  it('asks for consent after the training notice and turns on DTMF', async () => {
+    const h = await start();
+    const { res, ws } = await openCall(h);
+    expect(res.body).toMatch(/welcomeGreeting="Welcome to CrisisLine\. This is a training simulation[^"]*press 1 or say I agree/);
+    expect(res.body).toContain('dtmfDetection="true"');
+    ws.close(1000);
+  });
+
+  it('saves a redacted transcript only after DTMF consent, with an audit entry', async () => {
+    const h = await start();
+    const { ws, session } = await openCall(h);
+    expect(session?.consentStatus).toBe('pending');
+    const confirm = nextMessage(ws);
+    ws.send(JSON.stringify({ type: 'dtmf', digit: '1' }));
+    expect((await confirm).token).toMatch(/transcript will be saved/);
+
+    h.model.reply({ speech: 'Talk.' });
+    await say(ws, 'My name is Jordan, reach me at jordan@example.test or 206 555 0142.');
+    const id = session?.id ?? '';
+    const turns = await h.repo.listTranscript(TENANT, id);
+    expect(turns.map((t) => [t.turnId, t.speaker])).toEqual([
+      ['T1', 'trainee'],
+      ['N2', 'npc'],
+    ]);
+    expect(turns[0]?.text).toBe('My name is [name], reach me at [email] or [phone].');
+    const audit = await h.repo.listAudit(TENANT);
+    expect(audit.map((a) => a.action)).toContain('consent.granted');
+    expect(JSON.stringify(audit)).not.toContain('Jordan');
+    ws.close(1000);
+  });
+
+  it('saves nothing when the caller says no, and the simulation still runs', async () => {
+    const h = await start();
+    const { ws, session } = await openCall(h);
+    expect((await say(ws, 'No.')).token).toMatch(/Nothing you say will be saved/);
+    h.model.reply({ speech: 'Talk.' });
+    expect((await say(ws, 'Hello there.')).token).toBe('Talk.');
+    const id = session?.id ?? '';
+    expect(await h.repo.listTranscript(TENANT, id)).toEqual([]);
+    expect((await h.repo.findById(TENANT, id))?.consentStatus).toBe('declined');
+    expect(await h.repo.listConsents(TENANT, id)).toEqual([expect.objectContaining({ outcome: 'declined', method: 'voice' })]);
+    ws.close(1000);
+  });
+
+  it('links the call to a pseudonymous trainee without storing or logging the number', async () => {
+    const h = await start();
+    const { ws, session } = await openCall(h);
+    const traineeId = session?.traineeId ?? '';
+    expect(traineeId).not.toBe('');
+    const trainee = await h.repo.findTrainee(TENANT, traineeId);
+    expect(trainee?.callerKey).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(trainee)).not.toContain('5550142');
+    ws.close(1000);
+    await waitFor(async () => (await h.repo.findById(TENANT, session?.id ?? ''))?.status === 'ENDED');
+    expect(h.sink.text).not.toContain(FICTIONAL_CALLER);
+    expect(h.sink.text).not.toContain(trainee?.callerKey ?? 'missing');
+  });
+
+  it('does not link calls when no trainee key secret is configured', async () => {
+    const h = await start({ TRAINEE_KEY_SECRET: '' });
+    const { ws, session } = await openCall(h);
+    expect(session?.traineeId).toBeUndefined();
     ws.close(1000);
   });
 });
