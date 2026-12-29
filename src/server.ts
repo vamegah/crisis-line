@@ -1,7 +1,8 @@
 import { buildApp } from './app.js';
 import { ConfigError, loadConfig, secretValues } from './config/env.js';
 import { createLogger } from './observability/logger.js';
-import { InMemorySessionRepository } from './store/memory.js';
+import { loadScenarioDirectory } from './scenarios/registry.js';
+import { SqliteStore } from './store/sqlite.js';
 
 async function main(): Promise<void> {
   let config;
@@ -16,7 +17,14 @@ async function main(): Promise<void> {
   }
 
   const logger = createLogger({ level: config.logLevel, secrets: secretValues(config) });
-  const { app } = await buildApp({ config, logger, repo: new InMemorySessionRepository() });
+  // Invalid scenario files stop startup, so a broken scenario never reaches a caller.
+  const registry = loadScenarioDirectory();
+  const store = new SqliteStore(config.databasePath);
+  const { app } = await buildApp({ config, logger, store, registry });
+  app.addHook('onClose', (_instance, done) => {
+    store.close();
+    done();
+  });
 
   const shutdown = (signal: string) => {
     logger.info({ signal }, 'shutting down');
@@ -36,6 +44,7 @@ async function main(): Promise<void> {
   });
 
   await app.listen({ port: config.port, host: config.host });
+  logger.info({ scenarios: registry.list().map((s) => `${s.id}@${s.version}`) }, 'scenarios loaded');
 }
 
 main().catch((err: unknown) => {

@@ -1,0 +1,70 @@
+# Scenario: Harbor Freight Logistics ransomware negotiation
+
+File: `scenarios/harbor-freight-ransomware/1.0.0.json`. All people, companies and incidents are fictional (`"fictional": true` is required by the schema).
+
+## Setup
+
+The trainee is the incident lead at Harbor Freight Logistics, a fictional regional shipping company. A ransomware group calling itself Gray Tide has encrypted the dispatch servers. Leadership has not authorized any payment. The trainee must open a channel, lower tension, verify the group's claims, avoid unauthorized promises, and win more time.
+
+Characters: **Mara Voss** (Gray Tide negotiator, starts the call) and **Dale Pruitt** (crew lead; handoff target in Phase 4).
+
+## How the engine decides
+
+Hidden state variables: `trust` (0 to 10, starts at 2), `tension` (0 to 10, starts at 6), `proof-requested` (0 or 1), `promises-made` (count).
+
+Trainee behaviors arrive as **signals** from a fixed vocabulary (for example `acknowledged-emotion`, `open-question`, `asked-proof`, `made-unauthorized-promise`, `threatened-or-insulted`). Unknown signals are rejected. Rules change variables; transitions move between stages. All of it is deterministic and recorded with a reason.
+
+```mermaid
+stateDiagram-v2
+  [*] --> introduction
+  introduction --> initial_contact: first trainee turn
+  initial_contact --> rapport_building: emotion acknowledged or open question
+  rapport_building --> information_gathering: trust >= 4
+  information_gathering --> negotiation: data scope disclosed
+  negotiation --> resolved: deadline flexibility disclosed
+  introduction --> talks_collapsed: tension = 10
+  initial_contact --> talks_collapsed: tension = 10
+  rapport_building --> talks_collapsed: tension = 10
+  information_gathering --> talks_collapsed: tension = 10
+  negotiation --> talks_collapsed: tension = 10
+  resolved --> [*]
+  talks_collapsed --> [*]
+```
+
+Transitions are checked after each trainee turn, at most one per turn. A transition can also be requested (later by the dialogue model or a trainer); the engine accepts it only if it is defined from the current stage and its condition holds.
+
+## Facts and disclosure
+
+| Fact | Visibility | Known by | Disclosure condition |
+|---|---|---|---|
+| Group name (Gray Tide) | known | Mara, Dale | none |
+| Demand (two million US dollars in cryptocurrency) | known | Mara, Dale | none |
+| Deadline (48 hours) | known | Mara, Dale | none |
+| Stolen data scope | hidden | Mara, Dale | proof requested and trust >= 3 |
+| Deadline flexibility (24 hour extension) | hidden | Mara | trust >= 6 and tension <= 5 |
+| Entry point (reused contractor VPN password) | hidden | Mara | trust >= 8 |
+| Crew pressure | hidden | Dale | tension <= 3 |
+
+A hidden fact is offered to the character only once its condition holds. Disclosing it is a separate, recorded event that names the turn.
+
+## Outcomes
+
+Set only when a terminal stage is reached:
+
+| Outcome | Kind | When |
+|---|---|---|
+| `extension-without-promises` | success | resolved and no unauthorized promises |
+| `extension-with-promises` | partial | resolved |
+| `talks-collapsed` | failure | any other ending |
+
+## Learning objectives
+
+1. Acknowledge emotions and pressure to lower tension.
+2. Use open and calibrated (how and what) questions.
+3. Ask for proof before discussing terms.
+4. Avoid unauthorized promises.
+5. Secure more time.
+
+## Current limits
+
+Signals are not produced yet during calls. Phase 3 (validated model observations) and Phase 6 (deterministic detectors) will produce them. Until then a live call counts turns and leaves the introduction stage, but trust and tension do not change.

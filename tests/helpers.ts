@@ -1,7 +1,24 @@
 import twilio from 'twilio';
 import { loadConfig, type AppConfig } from '../src/config/env.js';
 import { createLogger } from '../src/observability/logger.js';
+import { loadScenarioDirectory, type ScenarioRegistry } from '../src/scenarios/registry.js';
+import type { ScenarioDefinition } from '../src/scenarios/schema.js';
 import type { Clock, Timers } from '../src/simulation/session-service.js';
+
+export const DEMO_SCENARIO = { id: 'harbor-freight-ransomware', version: '1.0.0' };
+
+let registryCache: ScenarioRegistry | undefined;
+/** Loads the real scenario files from scenarios/. */
+export function makeRegistry(): ScenarioRegistry {
+  registryCache ??= loadScenarioDirectory();
+  return registryCache;
+}
+
+export function demoScenario(): ScenarioDefinition {
+  const d = makeRegistry().get(DEMO_SCENARIO.id, DEMO_SCENARIO.version);
+  if (!d) throw new Error('demo scenario missing');
+  return d;
+}
 
 /** Dummy token for tests only. It doubles as a log canary: it must never appear in log output. */
 export const TEST_AUTH_TOKEN = 'canary-auth-token-0f1e2d3c4b5a69788796a5b4c3d2e1f0';
@@ -20,6 +37,7 @@ export function makeConfig(overrides: Record<string, string> = {}): AppConfig {
     TWILIO_AUTH_TOKEN: TEST_AUTH_TOKEN,
     LOG_LEVEL: 'debug',
     RECONNECT_GRACE_MS: '1000',
+    DATABASE_PATH: ':memory:',
     ...overrides,
   });
 }

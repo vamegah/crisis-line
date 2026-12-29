@@ -9,6 +9,7 @@ import {
   LogSink,
   makeConfig,
   makeLogger,
+  makeRegistry,
   sign,
   TEST_AUTH_TOKEN,
   TEST_BASE_URL,
@@ -36,7 +37,7 @@ async function start(env: Record<string, string> = {}): Promise<Harness> {
   const config = makeConfig({ RECONNECT_GRACE_MS: '200', RATE_LIMIT_PER_MINUTE: '5', ...env });
   const sink = new LogSink();
   const repo = new InMemorySessionRepository();
-  const built = await buildApp({ config, logger: makeLogger(sink), repo });
+  const built = await buildApp({ config, logger: makeLogger(sink), store: repo, registry: makeRegistry() });
   await built.app.listen({ port: 0, host: '127.0.0.1' });
   const port = (built.app.server.address() as AddressInfo).port;
   current = { built, repo, sink, port };
@@ -266,6 +267,64 @@ describe('relay websocket (P1.7, P1.12, AC1.2, AC1.3, AC1.7)', () => {
     await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ACTIVE');
     ws.terminate();
     await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.endReason === 'reconnect_timeout');
+  });
+
+  it('stops the simulation on a stop phrase and then ends the Relay session', async () => {
+    const h = await start({ SAFETY_END_DELAY_MS: '50' });
+    const body = webhookBody(testCallSid(1));
+    await postVoice(h, body, sign(`${TEST_BASE_URL}/voice`, body));
+    const ws = await connectRelay(h, sign(WSS_URL));
+    ws.send(JSON.stringify({ type: 'setup', sessionId: 'VX1', callSid: testCallSid(1) }));
+    await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ACTIVE');
+    const first = nextMessage(ws);
+    ws.send(JSON.stringify({ type: 'prompt', voicePrompt: 'Stop the simulation.', last: true }));
+    expect((await first).token).toMatch(/Ending the simulation now/);
+    expect(await nextMessage(ws)).toEqual({ type: 'end' });
+    const s = await h.repo.findByCallSid(TENANT, testCallSid(1));
+    expect(s?.status).toBe('STOPPED_BY_TRAINEE');
+    ws.close(1000);
+  });
+
+  it('refuses to resume a stopped session on reconnect', async () => {
+    const h = await start({ SAFETY_END_DELAY_MS: '5000' });
+    const body = webhookBody(testCallSid(1));
+    await postVoice(h, body, sign(`${TEST_BASE_URL}/voice`, body));
+    const ws1 = await connectRelay(h, sign(WSS_URL));
+    ws1.send(JSON.stringify({ type: 'setup', sessionId: 'VX1', callSid: testCallSid(1) }));
+    await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ACTIVE');
+    const msg = nextMessage(ws1);
+    ws1.send(JSON.stringify({ type: 'prompt', voicePrompt: 'This is a real emergency', last: true }));
+    expect((await msg).token).toMatch(/local emergency number/);
+    const gone = closed(ws1);
+    ws1.terminate();
+    await gone;
+
+    const ws2 = await connectRelay(h, sign(WSS_URL));
+    const closedAgain = closed(ws2);
+    ws2.send(JSON.stringify({ type: 'setup', sessionId: 'VX1', callSid: testCallSid(1), connectionType: 'reconnect' }));
+    await closedAgain;
+    expect((await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status).toBe('SAFETY_STOPPED');
+  });
+
+  it('records scenario events for each caller turn, without caller speech', async () => {
+    const h = await start();
+    const body = webhookBody(testCallSid(1));
+    await postVoice(h, body, sign(`${TEST_BASE_URL}/voice`, body));
+    const ws = await connectRelay(h, sign(WSS_URL));
+    ws.send(JSON.stringify({ type: 'setup', sessionId: 'VX1', callSid: testCallSid(1) }));
+    await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ACTIVE');
+    const reply = nextMessage(ws);
+    ws.send(JSON.stringify({ type: 'prompt', voicePrompt: 'unique words for this check', last: true }));
+    await reply;
+    const session = await h.repo.findByCallSid(TENANT, testCallSid(1));
+    await waitFor(async () => (await h.repo.listScenarioEvents(TENANT, session?.id ?? '')).length === 2);
+    const events = await h.repo.listScenarioEvents(TENANT, session?.id ?? '');
+    expect(events.map((e) => [e.seq, e.type])).toEqual([
+      [1, 'trainee_turn'],
+      [2, 'npc_turn'],
+    ]);
+    expect(JSON.stringify(events)).not.toContain('unique words');
+    ws.close(1000);
   });
 
   it('keeps the auth token, caller numbers and caller speech out of all logs', async () => {
