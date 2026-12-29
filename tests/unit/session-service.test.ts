@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SessionService } from '../../src/simulation/session-service.js';
 import { InMemorySessionRepository } from '../../src/store/memory.js';
-import { FakeClock, FakeTimers, LogSink, makeLogger, sequentialIds, testCallSid } from '../helpers.js';
+import { DEMO_SCENARIO, FakeClock, FakeTimers, LogSink, makeLogger, sequentialIds, testCallSid } from '../helpers.js';
 
 const T1 = { tenantId: 'tenant-a' };
 const T2 = { tenantId: 'tenant-b' };
@@ -16,6 +16,7 @@ function setup(graceMs = 1000) {
     timers,
     logger: makeLogger(new LogSink()),
     reconnectGraceMs: graceMs,
+    defaultScenario: DEMO_SCENARIO,
   });
   return { repo, timers, svc };
 }
@@ -98,6 +99,23 @@ describe('SessionService (P1.8, AC1.3, AC1.4, AC1.7)', () => {
     expect(
       await svc.attachConnection(T1, { callSid: testCallSid(1), relaySessionId: 'VX1', reconnect: true }),
     ).toBeUndefined();
+  });
+
+  it('records the scenario id and version on the session (AC3.2)', async () => {
+    const { svc } = setup();
+    const s = await svc.registerCall(T1, testCallSid(1));
+    expect([s.scenarioId, s.scenarioVersion]).toEqual([DEMO_SCENARIO.id, DEMO_SCENARIO.version]);
+  });
+
+  it('stops a session for a stop phrase or safety check, and only once', async () => {
+    const { svc, repo } = setup();
+    const s = await svc.registerCall(T1, testCallSid(1));
+    await svc.attachConnection(T1, { callSid: testCallSid(1), relaySessionId: 'VX1', reconnect: false });
+    await svc.stop(T1, s.id, 'SAFETY_STOPPED', 'emergency_indicator');
+    await svc.stop(T1, s.id, 'STOPPED_BY_TRAINEE', 'stop_phrase');
+    const stopped = await repo.findById(T1, s.id);
+    expect(stopped?.status).toBe('SAFETY_STOPPED');
+    expect(stopped?.endReason).toBe('emergency_indicator');
   });
 
   it('keeps tenants isolated', async () => {

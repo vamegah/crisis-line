@@ -1,14 +1,22 @@
-import type { LifecycleEvent, SessionRecord, SessionRepository, TenantContext } from './types.js';
+import {
+  SequenceConflictError,
+  type LifecycleEvent,
+  type NewSessionInput,
+  type SessionRecord,
+  type Store,
+  type StoredScenarioEvent,
+  type TenantContext,
+} from './types.js';
 
 /**
- * In-memory SessionRepository. Used for Phase 1 and tests. Data is lost on restart.
- * Every read and write is keyed by tenant, so a wrong tenant sees nothing.
- * Phase 2 (task P2.7) adds the SQLite implementation behind the same interface.
+ * In-memory store for tests. Data is lost on restart. Every read and write is keyed by tenant,
+ * so a wrong tenant sees nothing. Production uses SqliteStore behind the same interfaces.
  */
-export class InMemorySessionRepository implements SessionRepository {
+export class InMemorySessionRepository implements Store {
   private readonly sessions = new Map<string, SessionRecord>(); // key: tenant|id
   private readonly byCallSid = new Map<string, string>(); // key: tenant|callSid -> id
   private readonly events = new Map<string, LifecycleEvent[]>(); // key: tenant|sessionId
+  private readonly scenarioEvents = new Map<string, StoredScenarioEvent[]>(); // key: tenant|sessionId
   private available = true;
 
   /** Test hook: simulate the store going down. */
@@ -20,10 +28,7 @@ export class InMemorySessionRepository implements SessionRepository {
     if (!this.available) throw new Error('session store unavailable');
   }
 
-  getOrCreateByCallSid(
-    ctx: TenantContext,
-    input: { callSid: string; newId: string; correlationId: string; now: string },
-  ): Promise<{ session: SessionRecord; created: boolean }> {
+  getOrCreateByCallSid(ctx: TenantContext, input: NewSessionInput): Promise<{ session: SessionRecord; created: boolean }> {
     this.check();
     const callKey = `${ctx.tenantId}|${input.callSid}`;
     const existingId = this.byCallSid.get(callKey);
@@ -36,6 +41,8 @@ export class InMemorySessionRepository implements SessionRepository {
       tenantId: ctx.tenantId,
       callSid: input.callSid,
       correlationId: input.correlationId,
+      scenarioId: input.scenarioId,
+      scenarioVersion: input.scenarioVersion,
       status: 'CREATED',
       relaySessionId: undefined,
       connectionCount: 0,
@@ -64,19 +71,14 @@ export class InMemorySessionRepository implements SessionRepository {
 
   save(ctx: TenantContext, session: SessionRecord): Promise<void> {
     this.check();
-    if (session.tenantId !== ctx.tenantId) {
-      return Promise.reject(new Error('tenant mismatch on save'));
-    }
+    if (session.tenantId !== ctx.tenantId) return Promise.reject(new Error('tenant mismatch on save'));
     const key = `${ctx.tenantId}|${session.id}`;
     if (!this.sessions.has(key)) return Promise.reject(new Error('unknown session'));
     this.sessions.set(key, { ...session });
     return Promise.resolve();
   }
 
-  appendEvent(
-    ctx: TenantContext,
-    event: Omit<LifecycleEvent, 'seq' | 'tenantId'>,
-  ): Promise<LifecycleEvent> {
+  appendEvent(ctx: TenantContext, event: Omit<LifecycleEvent, 'seq' | 'tenantId'>): Promise<LifecycleEvent> {
     this.check();
     const key = `${ctx.tenantId}|${event.sessionId}`;
     const list = this.events.get(key) ?? [];
@@ -89,6 +91,30 @@ export class InMemorySessionRepository implements SessionRepository {
   listEvents(ctx: TenantContext, sessionId: string): Promise<LifecycleEvent[]> {
     this.check();
     return Promise.resolve([...(this.events.get(`${ctx.tenantId}|${sessionId}`) ?? [])]);
+  }
+
+  appendScenarioEvent(ctx: TenantContext, event: StoredScenarioEvent): Promise<void> {
+    this.check();
+    const key = `${ctx.tenantId}|${event.sessionId}`;
+    const list = this.scenarioEvents.get(key) ?? [];
+    if (list.some((e) => e.seq === event.seq)) return Promise.reject(new SequenceConflictError(event.sessionId, event.seq));
+    list.push({ ...event });
+    this.scenarioEvents.set(key, list);
+    return Promise.resolve();
+  }
+
+  listScenarioEvents(ctx: TenantContext, sessionId: string): Promise<StoredScenarioEvent[]> {
+    this.check();
+    const list = this.scenarioEvents.get(`${ctx.tenantId}|${sessionId}`) ?? [];
+    return Promise.resolve([...list].sort((a, b) => a.seq - b.seq).map((e) => ({ ...e })));
+  }
+
+  /** Test hook: overwrite a stored scenario event to simulate tampering. */
+  tamperScenarioEvent(ctx: TenantContext, sessionId: string, seq: number, patch: Partial<StoredScenarioEvent>): void {
+    const list = this.scenarioEvents.get(`${ctx.tenantId}|${sessionId}`) ?? [];
+    const i = list.findIndex((e) => e.seq === seq);
+    const current = list[i];
+    if (current) list[i] = { ...current, ...patch };
   }
 
   ping(): Promise<void> {

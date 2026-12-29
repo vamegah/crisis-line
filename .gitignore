@@ -2,7 +2,10 @@
 .env.*
 !.env.example
 *.sqlite
+*.sqlite-wal
+*.sqlite-shm
 *.db
+data/
 *.pem
 *.key
 secrets/

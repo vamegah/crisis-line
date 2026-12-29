@@ -18,6 +18,8 @@ export interface SessionServiceDeps {
   timers: Timers;
   logger: Logger;
   reconnectGraceMs: number;
+  /** Scenario assigned to new calls. CORE uses one configured scenario. */
+  defaultScenario: { id: string; version: string };
 }
 
 /**
@@ -40,6 +42,8 @@ export class SessionService {
       callSid,
       newId: this.deps.newId(),
       correlationId: this.deps.newId(),
+      scenarioId: this.deps.defaultScenario.id,
+      scenarioVersion: this.deps.defaultScenario.version,
       now,
     });
     await this.deps.repo.appendEvent(ctx, {
@@ -129,6 +133,19 @@ export class SessionService {
     if (!session || isTerminal(session.status)) return;
     this.cancelGrace(sessionId);
     await this.transition(ctx, session, 'ENDED', reason);
+  }
+
+  /** Ends the session because the trainee asked to stop, or a safety check fired. */
+  async stop(
+    ctx: TenantContext,
+    sessionId: string,
+    status: 'STOPPED_BY_TRAINEE' | 'SAFETY_STOPPED',
+    reason: string,
+  ): Promise<void> {
+    const session = await this.deps.repo.findById(ctx, sessionId);
+    if (!session || isTerminal(session.status)) return;
+    this.cancelGrace(sessionId);
+    await this.transition(ctx, session, status, reason);
   }
 
   private async endIfStillDisconnected(ctx: TenantContext, sessionId: string): Promise<void> {

@@ -5,7 +5,8 @@ import type { Logger } from 'pino';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { websocketSignatureUrls, type SignatureValidator } from '../adapters/twilio/signature.js';
 import { RelayConnection, type TurnResponder } from '../simulation/relay-connection.js';
-import type { SessionService } from '../simulation/session-service.js';
+import type { ScenarioService } from '../simulation/scenario-service.js';
+import type { SessionService, Timers } from '../simulation/session-service.js';
 import type { TenantContext } from '../store/types.js';
 import { RELAY_WS_PATH } from './webhook.js';
 
@@ -16,9 +17,12 @@ export interface RelayWsDeps {
   tenant: TenantContext;
   validator: SignatureValidator;
   sessions: SessionService;
+  scenarios: ScenarioService;
   responder: TurnResponder;
   logger: Logger;
+  timers: Timers;
   applicationReconnect: boolean;
+  safetyEndDelayMs: number;
 }
 
 function reject(socket: Duplex, status: 403 | 404): void {
@@ -60,9 +64,12 @@ export function attachRelayWebSocket(app: FastifyInstance, deps: RelayWsDeps): W
     const connection = new RelayConnection({
       tenant: deps.tenant,
       sessions: deps.sessions,
+      scenarios: deps.scenarios,
       responder: deps.responder,
       logger: deps.logger,
+      timers: deps.timers,
       applicationReconnect: deps.applicationReconnect,
+      safetyEndDelayMs: deps.safetyEndDelayMs,
       transport: {
         send: (data) => {
           ws.send(data);

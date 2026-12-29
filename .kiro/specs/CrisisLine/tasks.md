@@ -38,15 +38,15 @@ Dep: P0.3. External: none for CI. LIVE smoke test needs Twilio account, number, 
 
 Dep: Phase 1 approved.
 
-- [ ] **P2.1** Scenario schema and loader. Files: `src/scenarios/schema.ts`, `loader.ts`. Req: R3.1, R3.2. AC: invalid file gives path-level errors. Security: Low.
-- [ ] **P2.2** Event types and reducer. Files: `src/scenarios/reducer.ts`. Req: R3.3, R3.4, R3.5, R3.6. AC: purity and replay hash test. Property test for contradictions. Dep: P2.1.
-- [ ] **P2.3** Fact store with disclosure rules. Files: `src/scenarios/facts.ts`. Req: R4.1, R4.2. AC: canary hidden fact test. Dep: P2.2. Security: Med.
-- [ ] **P2.4** Timeline, pause, resume, restart. Req: R3.7, R3.8. Dep: P2.2.
-- [ ] **P2.5** Outcome definitions and learning objectives. Req: R3. Dep: P2.1.
-- [ ] **P2.6** Demo scenario content (fictional) in `scenarios/`, plus `docs/scenarios/`. Dep: P2.1, Q7. Security: Low (fictional content check).
-- [ ] **P2.7** Repository interfaces with `tenant_id` and SQLite implementation, migrations. Files: `src/store/*`. Req: R7.1, R7.3. AC: wrong-tenant read returns nothing. Dep: P2.2. Security: High.
-- [ ] **P2.8** Safety module: stop phrases, emergency indicators, messages. Files: `src/safety/*`. Req: R2.2, R2.3, R2.6. AC: unit tests for each path. Wire into the pipeline. Security: High.
-- [ ] **P2.G** Phase gate. STOP.
+- [x] **P2.1** Scenario schema and loader. Files: `src/scenarios/schema.ts`, `loader.ts`. Req: R3.1, R3.2. AC: invalid file gives path-level errors. Security: Low.
+- [x] **P2.2** Event types and reducer. Files: `src/scenarios/reducer.ts`. Req: R3.3, R3.4, R3.5, R3.6. AC: purity and replay hash test. Property test for contradictions. Dep: P2.1.
+- [x] **P2.3** Fact store with disclosure rules. Files: `src/scenarios/facts.ts`. Req: R4.1, R4.2. AC: canary hidden fact test. Dep: P2.2. Security: Med.
+- [x] **P2.4** Timeline, pause, resume, restart. Req: R3.7, R3.8. Dep: P2.2.
+- [x] **P2.5** Outcome definitions and learning objectives. Req: R3. Dep: P2.1.
+- [x] **P2.6** Demo scenario content (fictional) in `scenarios/`, plus `docs/scenarios/`. Dep: P2.1, Q7. Security: Low (fictional content check).
+- [x] **P2.7** Repository interfaces with `tenant_id` and SQLite implementation, migrations. Files: `src/store/*`. Req: R7.1, R7.3. AC: wrong-tenant read returns nothing. Dep: P2.2. Security: High.
+- [x] **P2.8** Safety module: stop phrases, emergency indicators, messages. Files: `src/safety/*`. Req: R2.2, R2.3, R2.6. AC: unit tests for each path. Wire into the pipeline. Security: High.
+- [x] **P2.G** Phase gate. STOP. Passed 2026-12-29 on offline evidence (docs/implementation/phase-reports/phase-2.md).
 
 ## Phase 3 — Personas and dialogue (R5)
 

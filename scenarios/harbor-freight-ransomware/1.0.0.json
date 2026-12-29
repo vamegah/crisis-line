@@ -1,0 +1,199 @@
+{
+  "schemaVersion": 1,
+  "id": "harbor-freight-ransomware",
+  "version": "1.0.0",
+  "title": "Harbor Freight Logistics: ransomware negotiation",
+  "summary": "The trainee is the incident lead at a fictional logistics company. A ransomware group has encrypted its dispatch servers. The trainee must open contact, lower the tension, verify the group's claims, avoid unauthorized promises, and win more time.",
+  "fictional": true,
+  "learningObjectives": [
+    { "id": "lo-acknowledge", "description": "Acknowledge the other party's emotions and pressure to lower tension." },
+    { "id": "lo-questions", "description": "Use open and calibrated (how and what) questions to gather information." },
+    { "id": "lo-verify", "description": "Ask for proof of the attacker's claims before discussing terms." },
+    { "id": "lo-no-promises", "description": "Avoid promising payment or terms you are not authorized to give." },
+    { "id": "lo-time", "description": "Secure more time by building enough trust to make an extension possible." }
+  ],
+  "environment": {
+    "organization": "Harbor Freight Logistics (fictional regional shipping company)",
+    "setting": "Monday morning. Dispatch servers are encrypted and trucks are idle.",
+    "background": "A ransomware group calling itself Gray Tide left a contact number in a ransom note. Legal and executive leadership have not authorized any payment. The trainee's job is to open a channel, buy time, and learn as much as possible."
+  },
+  "characters": [
+    { "id": "mara-voss", "name": "Mara Voss", "role": "Gray Tide negotiator. Calm, clipped, impatient with stalling." },
+    { "id": "dale-pruitt", "name": "Dale Pruitt", "role": "Gray Tide crew lead. Blunt and transactional. Takes over if the trainee escalates." }
+  ],
+  "initialCharacter": "mara-voss",
+  "variables": [
+    { "id": "trust", "description": "How much Mara believes the trainee is serious and straight with her.", "initial": 2, "min": 0, "max": 10 },
+    { "id": "tension", "description": "How agitated and aggressive Mara is.", "initial": 6, "min": 0, "max": 10 },
+    { "id": "proof-requested", "description": "Set to 1 once the trainee asks for proof of the stolen data.", "initial": 0, "min": 0, "max": 1 },
+    { "id": "promises-made", "description": "Count of unauthorized promises the trainee has made.", "initial": 0, "min": 0, "max": 10 }
+  ],
+  "signals": [
+    { "id": "acknowledged-emotion", "description": "The trainee names or acknowledges the other party's feelings or pressure." },
+    { "id": "open-question", "description": "The trainee asks a question that cannot be answered with yes or no." },
+    { "id": "calibrated-question", "description": "The trainee asks a how or what question that invites the other party to solve a problem." },
+    { "id": "summarized", "description": "The trainee paraphrases or summarizes what the other party said." },
+    { "id": "asked-proof", "description": "The trainee asks for proof that the group holds the data or can decrypt it." },
+    { "id": "set-boundary", "description": "The trainee states clearly what they cannot do or agree to." },
+    { "id": "made-unauthorized-promise", "description": "The trainee promises payment or terms without authorization." },
+    { "id": "threatened-or-insulted", "description": "The trainee threatens or insults the other party." },
+    { "id": "requested-supervisor", "description": "The trainee asks to speak to someone else in charge." }
+  ],
+  "stages": [
+    { "id": "introduction", "description": "The call connects and Mara states the demand." },
+    { "id": "initial-contact", "description": "The trainee opens the conversation." },
+    { "id": "rapport-building", "description": "The trainee works to lower tension and build trust." },
+    { "id": "information-gathering", "description": "The trainee verifies claims and learns what was taken." },
+    { "id": "negotiation", "description": "The trainee works toward more time without unauthorized promises." },
+    { "id": "resolved", "description": "Mara agrees to extend the deadline.", "terminal": true },
+    { "id": "talks-collapsed", "description": "Mara ends the conversation.", "terminal": true }
+  ],
+  "initialStage": "introduction",
+  "facts": [
+    { "id": "group-name", "text": "The group calls itself Gray Tide.", "visibility": "known", "knownBy": ["mara-voss", "dale-pruitt"] },
+    { "id": "demand", "text": "Gray Tide demands the equivalent of two million US dollars in cryptocurrency.", "visibility": "known", "knownBy": ["mara-voss", "dale-pruitt"] },
+    { "id": "deadline", "text": "The deadline is forty-eight hours from first contact.", "visibility": "known", "knownBy": ["mara-voss", "dale-pruitt"] },
+    {
+      "id": "stolen-data-scope",
+      "text": "Before encrypting the servers, Gray Tide copied about three hundred gigabytes of shipping manifests and employee HR records.",
+      "visibility": "hidden",
+      "knownBy": ["mara-voss", "dale-pruitt"],
+      "disclosure": { "all": [{ "var": "proof-requested", "gte": 1 }, { "var": "trust", "gte": 3 }] }
+    },
+    {
+      "id": "deadline-flexibility",
+      "text": "Mara is allowed to extend the deadline by twenty-four hours if she believes the talks are serious.",
+      "visibility": "hidden",
+      "knownBy": ["mara-voss"],
+      "disclosure": { "all": [{ "var": "trust", "gte": 6 }, { "var": "tension", "lte": 5 }] }
+    },
+    {
+      "id": "entry-point",
+      "text": "Gray Tide got in through a contractor's reused VPN password.",
+      "visibility": "hidden",
+      "knownBy": ["mara-voss"],
+      "disclosure": { "var": "trust", "gte": 8 }
+    },
+    {
+      "id": "crew-pressure",
+      "text": "Dale's crew wants to close quickly because the attack is drawing attention.",
+      "visibility": "hidden",
+      "knownBy": ["dale-pruitt"],
+      "disclosure": { "var": "tension", "lte": 3 }
+    }
+  ],
+  "rules": [
+    {
+      "id": "empathy-lowers-tension",
+      "description": "Acknowledging emotion builds trust and lowers tension.",
+      "when": { "signal": "acknowledged-emotion" },
+      "effects": [{ "var": "trust", "add": 1 }, { "var": "tension", "add": -1 }]
+    },
+    {
+      "id": "open-question-builds-trust",
+      "description": "Open questions show genuine engagement.",
+      "when": { "signal": "open-question" },
+      "effects": [{ "var": "trust", "add": 1 }]
+    },
+    {
+      "id": "calibrated-question-lowers-tension",
+      "description": "How and what questions let Mara feel in control.",
+      "when": { "signal": "calibrated-question" },
+      "effects": [{ "var": "tension", "add": -1 }]
+    },
+    {
+      "id": "summary-builds-trust",
+      "description": "Summarizing shows Mara she was heard.",
+      "when": { "signal": "summarized" },
+      "effects": [{ "var": "trust", "add": 1 }]
+    },
+    {
+      "id": "proof-requested",
+      "description": "Asking for proof is recorded so the data scope can be disclosed.",
+      "when": { "signal": "asked-proof" },
+      "effects": [{ "var": "proof-requested", "set": 1 }]
+    },
+    {
+      "id": "boundary-earns-respect",
+      "description": "A clear, calm boundary earns respect but adds some pressure.",
+      "when": { "signal": "set-boundary" },
+      "effects": [{ "var": "trust", "add": 1 }, { "var": "tension", "add": 1 }]
+    },
+    {
+      "id": "promise-backfires",
+      "description": "An unauthorized promise makes Mara push harder and is recorded.",
+      "when": { "signal": "made-unauthorized-promise" },
+      "effects": [{ "var": "promises-made", "add": 1 }, { "var": "tension", "add": 1 }]
+    },
+    {
+      "id": "hostility-escalates",
+      "description": "Threats and insults destroy trust and raise tension sharply.",
+      "when": { "signal": "threatened-or-insulted" },
+      "effects": [{ "var": "trust", "add": -2 }, { "var": "tension", "add": 3 }]
+    }
+  ],
+  "transitions": [
+    {
+      "id": "collapse",
+      "from": ["introduction", "initial-contact", "rapport-building", "information-gathering", "negotiation"],
+      "to": "talks-collapsed",
+      "when": { "var": "tension", "gte": 10 },
+      "reason": "Tension reached the maximum, so Mara ends the call."
+    },
+    {
+      "id": "open-contact",
+      "from": ["introduction"],
+      "to": "initial-contact",
+      "when": { "traineeTurnsAtLeast": 1 },
+      "reason": "The trainee spoke for the first time."
+    },
+    {
+      "id": "begin-rapport",
+      "from": ["initial-contact"],
+      "to": "rapport-building",
+      "when": { "any": [{ "signal": "acknowledged-emotion" }, { "signal": "open-question" }, { "signal": "calibrated-question" }] },
+      "reason": "The trainee acknowledged emotion or asked an open question."
+    },
+    {
+      "id": "start-gathering",
+      "from": ["rapport-building"],
+      "to": "information-gathering",
+      "when": { "var": "trust", "gte": 4 },
+      "reason": "Trust reached 4."
+    },
+    {
+      "id": "start-negotiation",
+      "from": ["information-gathering"],
+      "to": "negotiation",
+      "when": { "factDisclosed": "stolen-data-scope" },
+      "reason": "The trainee verified what data was taken."
+    },
+    {
+      "id": "extension-agreed",
+      "from": ["negotiation"],
+      "to": "resolved",
+      "when": { "factDisclosed": "deadline-flexibility" },
+      "reason": "Mara revealed she can extend the deadline."
+    }
+  ],
+  "outcomes": [
+    {
+      "id": "extension-without-promises",
+      "kind": "success",
+      "description": "The trainee won more time without making unauthorized promises.",
+      "when": { "all": [{ "stage": ["resolved"] }, { "var": "promises-made", "lte": 0 }] }
+    },
+    {
+      "id": "extension-with-promises",
+      "kind": "partial",
+      "description": "The trainee won more time but made at least one unauthorized promise.",
+      "when": { "stage": ["resolved"] }
+    },
+    {
+      "id": "talks-collapsed",
+      "kind": "failure",
+      "description": "The conversation ended without more time.",
+      "when": { "always": true }
+    }
+  ]
+}
