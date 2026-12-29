@@ -1,0 +1,159 @@
+# Tasks — SPEC APPROVED by user (2026-12-29). Assumptions Q1, Q3, Q5, Q6, Q9 still open.
+
+Rules (from `phase-gates.md`):
+- Work one phase at a time. Do not start a later phase's tasks.
+- Mark `[x]` only after the task's ACs are verified and the test result is recorded in `docs/implementation/phase-reports/`.
+- Every phase ends with the phase gate (task `Pn.G`) and a stop for your approval.
+- "Req" cites `requirements.md` IDs. "Dep" lists tasks that must be done first.
+- Default tests use fakes. Live items are marked LIVE and need your approval and credentials.
+
+Legend for security impact: None, Low, Med, High.
+
+## Phase 0 — Audit and spec
+
+- [x] **P0.1** Repository audit, roadmap, decisions. Files: `docs/implementation/*`. Req: R11. Verified by: documents exist and were reviewed. Security: None.
+- [x] **P0.2** Kiro spec (requirements addendum, design, tasks), steering, hooks. Files: `.kiro/specs/CrisisLine/*`, `.kiro/steering/*`, `.kiro/hooks/*`. Req: R11. Verified by: user approval, 2026-12-29. Security: None.
+- [x] **P0.3** Resolve blocking questions Q1, Q3, Q5, Q6, Q9. Owner: you. Dep: P0.2.
+
+## Phase 1 — Conversation Relay foundation (R1, R2.1, R10.1, R10.5)
+
+Dep: P0.3. External: none for CI. LIVE smoke test needs Twilio account, number, tunnel.
+
+- [x] **P1.1** Project scaffold: `package.json` (pinned), `tsconfig.json`, eslint, vitest, `.env.example`, `.nvmrc`. Req: R11. AC: install, lint, typecheck and an empty test pass. Verify versions against npm before pinning. Security: Low (dependency audit).
+- [x] **P1.2** Config loader with schema validation. Files: `src/config/*`. Req: R1.5, R1.9. AC: missing required var fails startup. `/readyz` reflects it. Test: config tests. Security: Med (secrets handling).
+- [x] **P1.3** Logger with redaction and correlation IDs. Files: `src/observability/*`. Req: R1.8, R10.1. AC: canary secret never in output. Dep: P1.1. Security: Med.
+- [x] **P1.4** Message schemas for inbound and outbound Relay messages. Files: `src/voice/messages.ts`. Req: R1.6. AC: valid fixtures parse. Unknown outbound fields rejected. Unknown inbound types ignored. Dep: P1.1. Security: Med.
+- [x] **P1.5** Signature validator adapter. Files: `src/adapters/twilio/signature.ts`. Req: R1.1, R1.2. AC: valid, missing, tampered cases. Dep: P1.1. Security: High. Note: the exact URL used for the computation is UNVERIFIED and is confirmed in the LIVE smoke test.
+- [x] **P1.6** `/voice` webhook and TwiML builder. Files: `src/voice/webhook.ts`, `src/voice/twiml.ts`. Req: R1.1, R2.1. AC: TwiML contains notice greeting and `wss` URL. Bad signature gives 403. Dep: P1.2, P1.5. Security: High.
+- [x] **P1.7** WebSocket server with signed handshake. Files: `src/voice/ws.ts`. Req: R1.2, R1.3. AC: invalid handshake refused. Dep: P1.4, P1.5. Security: High.
+- [x] **P1.8** Session lifecycle and in-memory store behind the repository interface. Files: `src/simulation/lifecycle.ts`, `src/simulation/session-service.ts`, `src/simulation/relay-connection.ts`, `src/store/memory.ts`. Req: R1.3, R1.4, R1.7. AC: one session per `callSid`. Reconnect attaches. Dep: P1.7. Security: Med.
+- [x] **P1.9** Echo-style reply: a fixed response sent as `text` with `last:true`. Req: R1 (acceptance in MP Phase 1). AC: FakeTransport receives a valid `text` message after a `prompt`. Dep: P1.8. Security: Low.
+- [x] **P1.10** Health and readiness endpoints. Files: `src/voice/health.ts`. Req: R1.5. Dep: P1.2. Security: Low.
+- [x] **P1.11** Rate limit and body size limit on webhook. Req: R10.3, R10.5. Dep: P1.6. Security: Med.
+- [x] **P1.12** Integration test: webhook, WS handshake, setup, prompt, reply, close, using fakes only. Dep: P1.6 to P1.9.
+- [ ] **P1.13** LIVE (needs approval): call a real number through a tunnel. Record observed behavior. Resolve signature URL caveat. Req: R1. Dep: P1.12. DEFERRED to the end of the project (decision 0002).
+- [x] **P1.G** Phase gate: unit, integration, lint, typecheck, `npm audit`, secret scan, report, changed-file list. STOP. Passed on offline evidence 2026-12-29 (see docs/implementation/phase-reports/phase-1.md). Live call deferred by decision 0002.
+
+## Phase 2 — Scenario engine (R3, R4, R7.1 partial)
+
+Dep: Phase 1 approved.
+
+- [ ] **P2.1** Scenario schema and loader. Files: `src/scenarios/schema.ts`, `loader.ts`. Req: R3.1, R3.2. AC: invalid file gives path-level errors. Security: Low.
+- [ ] **P2.2** Event types and reducer. Files: `src/scenarios/reducer.ts`. Req: R3.3, R3.4, R3.5, R3.6. AC: purity and replay hash test. Property test for contradictions. Dep: P2.1.
+- [ ] **P2.3** Fact store with disclosure rules. Files: `src/scenarios/facts.ts`. Req: R4.1, R4.2. AC: canary hidden fact test. Dep: P2.2. Security: Med.
+- [ ] **P2.4** Timeline, pause, resume, restart. Req: R3.7, R3.8. Dep: P2.2.
+- [ ] **P2.5** Outcome definitions and learning objectives. Req: R3. Dep: P2.1.
+- [ ] **P2.6** Demo scenario content (fictional) in `scenarios/`, plus `docs/scenarios/`. Dep: P2.1, Q7. Security: Low (fictional content check).
+- [ ] **P2.7** Repository interfaces with `tenant_id` and SQLite implementation, migrations. Files: `src/store/*`. Req: R7.1, R7.3. AC: wrong-tenant read returns nothing. Dep: P2.2. Security: High.
+- [ ] **P2.8** Safety module: stop phrases, emergency indicators, messages. Files: `src/safety/*`. Req: R2.2, R2.3, R2.6. AC: unit tests for each path. Wire into the pipeline. Security: High.
+- [ ] **P2.G** Phase gate. STOP.
+
+## Phase 3 — Personas and dialogue (R5)
+
+Dep: Phase 2 approved. LIVE parts need Q2 and an LLM key.
+
+- [ ] **P3.1** Persona schema and two persona sheets. Req: R5.1, R5.7. Dep: P2.1.
+- [ ] **P3.2** Prompt builder with snapshot tests. Req: R5.2. Dep: P3.1, P2.3. Security: High (no hidden facts in prompt).
+- [ ] **P3.3** `DialogueModel` interface and `FakeDialogueModel`. Req: R5.3. Dep: P3.1.
+- [ ] **P3.4** Output schema and validator, including disclosure check and repeat guard. Req: R4.3, R5.3, R5.6. Dep: P3.3, P2.3. Security: High.
+- [ ] **P3.5** Fallback and recovery lines, model error handling. Req: R5.4. Dep: P3.4.
+- [ ] **P3.6** Turn pipeline wiring, session mutex, interruption truncation. Req: R5.5, R10.4. Dep: P3.4, P1.9.
+- [ ] **P3.7** Silence and low-confidence handling, repeat or slow-down requests. Req: R5.9, R5.10. Dep: P3.6.
+- [ ] **P3.8** Behavior tests: out-of-knowledge, repeat question, topic change, contradiction challenge, persona distinctness. Req: R5.7, R5.8. Dep: P3.6.
+- [ ] **P3.9** Real model adapter [Q2]. LIVE tests only. Dep: Q2, P3.4. Security: High (key handling, data sent to provider).
+- [ ] **P3.G** Phase gate. STOP.
+
+## Phase 4 — Handoffs (R6)
+
+Dep: Phase 3 approved.
+
+- [ ] **P4.1** Handoff rule schema and engine check. Req: R6.1, R6.2. Dep: P2.2.
+- [ ] **P4.2** Context transfer builder with canary test. Req: R6.3. Dep: P3.2. Security: High.
+- [ ] **P4.3** Controller, events, timeout and recovery. Req: R6.4, R6.5, R6.6. Dep: P4.1.
+- [ ] **P4.4** `<Connect action>` handler returning next TwiML. Req: R6.7. Dep: P4.3, P1.6. Security: High (signature, session binding).
+- [ ] **P4.5** LIVE spike [Q4]: confirm the `end` plus `<Connect>` path and test whether `config` can switch voice. Record result in `docs/integration-evidence.md` and `docs/decisions/`. Dep: P4.4.
+- [ ] **P4.G** Phase gate. STOP.
+
+## Phase 5 — Persistence and memory (R7)
+
+Dep: Phase 4 approved. Q5 answered.
+
+- [ ] **P5.1** Persist turns, state, disclosed facts. Req: R7.1. Dep: P2.7.
+- [ ] **P5.2** Resume from event log. Req: R7.2. Dep: P5.1.
+- [ ] **P5.3** Session summaries for long sessions. Req: R7.1. Dep: P5.1.
+- [ ] **P5.4** Consent capture and gate [Q5]. Req: R2.5. Dep: P5.1. Security: High.
+- [ ] **P5.5** Redaction in the write path, with documented limits. Req: R7.8. Security: High.
+- [ ] **P5.6** Retention settings, purge job, audit entries, fake-clock tests. Req: R7.4. Security: High.
+- [ ] **P5.7** Trainee deletion. Req: R7.5. Security: High.
+- [ ] **P5.8** Isolation tests across tenants, trainees, sessions. Req: R7.3, R7.6. Security: High.
+- [ ] **P5.G** Phase gate. STOP.
+
+## Phase 6 — Scoring (R8)
+
+Dep: Phase 5 approved.
+
+- [ ] **P6.1** Rubric schema and v1 rubric with docs in `docs/scoring/`. Req: R8.1.
+- [ ] **P6.2** Rule predicates (open question, empathy acknowledgement, unauthorized promise, and so on). Req: R8.1. Dep: P6.1.
+- [ ] **P6.3** Evidence validator. Req: R8.3, R8.4. Dep: P6.2. Security: Med.
+- [ ] **P6.4** Scorer and outcome evaluation. Req: R8.2, R8.5, R8.6, R8.8. Dep: P6.3, P2.5.
+- [ ] **P6.5** Feedback builder with transcript references. Req: R8.7. Dep: P6.4.
+- [ ] **P6.6** Score history and re-score records. Req: R8.9. Dep: P6.4, P5.1.
+- [ ] **P6.7** Determinism and bypass tests (LLM suggestion without evidence is rejected). Req: R8.2, R8.4.
+- [ ] **P6.G** Phase gate. STOP.
+
+## Phase 7 — Dashboard and reporting (R9)
+
+Dep: Phase 6 approved. Q3 answered.
+
+- [ ] **P7.1** Auth mechanism and RBAC middleware [decision needed]. Req: R9.4, R9.5. Security: High.
+- [ ] **P7.2** Read API for scenarios, sessions, transcript, timeline, handoffs, scores. Req: R9.1, R9.2. Dep: P7.1.
+- [ ] **P7.3** Scenario versioning and publish flow. Req: R9.7. Dep: P7.1.
+- [ ] **P7.4** Trainee and cohort reports. Req: R9.6. Dep: P7.2.
+- [ ] **P7.5** UI with SIMULATION label. Req: R2.4. Dep: P7.2.
+- [ ] **P7.6** Reconciliation and role-denial tests. Req: R9.3, R9.4. Dep: P7.2.
+- [ ] **P7.G** Phase gate. STOP.
+
+## Phase 8 — End-to-end and resilience (R10)
+
+Dep: Phase 7 approved. LIVE parts need your credentials and approval.
+
+- [ ] **P8.1** Scripted end-to-end voice flows with fakes. Req: R10.4. 
+- [ ] **P8.2** Failure injection: model error, WS drop, duplicates, delays. Req: R10.4.
+- [ ] **P8.3** Latency instrumentation and measurement report with environment. Req: R10.2.
+- [ ] **P8.4** Rate limits, concurrency caps, abuse tests. Req: R10.3. Security: High.
+- [ ] **P8.5** Load test appropriate to the deployment. Report real numbers only.
+- [ ] **P8.6** LIVE: full call with interruption, handoff, scoring and dashboard. Req: R1 to R9.
+- [ ] **P8.G** Phase gate. STOP.
+
+## Phase 9 — Submission (R12)
+
+Dep: Phase 8 approved.
+
+- [ ] **P9.1** README, setup guide, `.env.example`, license check. Req: R12.1.
+- [ ] **P9.2** Architecture docs and diagrams. Req: R12.2.
+- [ ] **P9.3** Scenario and persona docs. 
+- [ ] **P9.4** Demo script, timed, and video plan under three minutes. Req: R12.3.
+- [ ] **P9.5** Judge phone number or outbound trigger [needs your account]. Req: R12.4.
+- [ ] **P9.6** Devpost text, safety and limitations statement. Req: R12.5.
+- [ ] **P9.7** Public-repo checklist (secret scan on history, license, no fixtures with real data).
+- [ ] **P9.G** Final review. STOP.
+
+## Cross-phase dependencies
+
+```
+P0.3 -> Phase 1 -> Phase 2 -> Phase 3 -> Phase 4 -> Phase 5 -> Phase 6 -> Phase 7 -> Phase 8 -> Phase 9
+P2.7 (store) -> P5.*, P7.*     P2.3 (facts) -> P3.2, P3.4, P4.2     P2.8 (safety) -> P3.6
+P4.5 (live spike) informs AD-05    Q2 -> P3.9    Q3 -> P7.1    Q5 -> P5.4
+```
+
+## Risks by category
+
+| Category | Risk | Related tasks |
+|---|---|---|
+| Security | Signature URL mismatch rejects real calls or accepts forged ones | P1.5, P1.13 |
+| Security | Hidden-fact leakage through prompt or output | P3.2, P3.4, P4.2 |
+| Privacy | Transcripts and consent, retention, redaction limits | P5.4 to P5.7 |
+| Integration | Mid-session voice switch unverified | P4.5 |
+| Integration | LLM provider and structured output syntax unverified | P3.9 |
+| Deployment | Public `wss://` needed for live tests, hosting not chosen | P1.13, P9.5 |
+| Schedule | Deadline unverified (about 27 days from 2026-12-29 if Jan 25, 2027) | all |

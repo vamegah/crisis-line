@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Phase gate reminder",
+      "trigger": "SessionStart",
+      "description": "Reminds the agent of the phase-gate and approval rules at session start. Informational only.",
+      "action": {
+        "type": "agent",
+        "prompt": "Reminder: follow .kiro/steering/50-phase-gates.md. Work one CORE phase at a time from .kiro/specs/CrisisLine/tasks.md. Mark a task complete only after its acceptance criteria are verified. Do not start the next phase or make live Twilio or LLM calls without the user's explicit approval. Stop at each phase gate."
+      }
+    }
+  ]
+}

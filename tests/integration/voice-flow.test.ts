@@ -1,0 +1,290 @@
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import { buildApp, type BuiltApp } from '../../src/app.js';
+import { InMemorySessionRepository } from '../../src/store/memory.js';
+import {
+  FICTIONAL_CALLED,
+  FICTIONAL_CALLER,
+  LogSink,
+  makeConfig,
+  makeLogger,
+  sign,
+  TEST_AUTH_TOKEN,
+  TEST_BASE_URL,
+  testCallSid,
+  waitFor,
+} from '../helpers.js';
+
+/**
+ * End-to-end flow with fakes only: no network calls to Twilio or any model provider.
+ * Twilio is simulated by computing real X-Twilio-Signature values with a dummy token.
+ */
+const TENANT = { tenantId: 'demo-tenant' };
+const WSS_URL = 'wss://crisisline.test/relay';
+
+interface Harness {
+  built: BuiltApp;
+  repo: InMemorySessionRepository;
+  sink: LogSink;
+  port: number;
+}
+
+let current: Harness | undefined;
+
+async function start(env: Record<string, string> = {}): Promise<Harness> {
+  const config = makeConfig({ RECONNECT_GRACE_MS: '200', RATE_LIMIT_PER_MINUTE: '5', ...env });
+  const sink = new LogSink();
+  const repo = new InMemorySessionRepository();
+  const built = await buildApp({ config, logger: makeLogger(sink), repo });
+  await built.app.listen({ port: 0, host: '127.0.0.1' });
+  const port = (built.app.server.address() as AddressInfo).port;
+  current = { built, repo, sink, port };
+  return current;
+}
+
+afterEach(async () => {
+  await current?.built.app.close();
+  current = undefined;
+});
+
+function webhookBody(callSid: string): Record<string, string> {
+  return {
+    CallSid: callSid,
+    AccountSid: 'ACXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+    From: FICTIONAL_CALLER,
+    To: FICTIONAL_CALLED,
+    CallStatus: 'ringing',
+    Direction: 'inbound',
+  };
+}
+
+async function postVoice(h: Harness, body: Record<string, string>, signature?: string) {
+  const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded' };
+  if (signature !== undefined) headers['x-twilio-signature'] = signature;
+  return h.built.app.inject({ method: 'POST', url: '/voice', headers, payload: new URLSearchParams(body).toString() });
+}
+
+function connectRelay(h: Harness, signature: string | undefined): Promise<WebSocket> {
+  const headers: Record<string, string> = {};
+  if (signature !== undefined) headers['x-twilio-signature'] = signature;
+  const ws = new WebSocket(`ws://127.0.0.1:${String(h.port)}/relay`, { headers });
+  return new Promise((resolve, reject) => {
+    ws.once('open', () => {
+      resolve(ws);
+    });
+    ws.once('unexpected-response', (_req, res) => {
+      reject(new Error(`HTTP ${String(res.statusCode)}`));
+    });
+    ws.once('error', reject);
+  });
+}
+
+function nextMessage(ws: WebSocket): Promise<Record<string, unknown>> {
+  return new Promise((resolve) => {
+    ws.once('message', (data: Buffer) => {
+      resolve(JSON.parse(data.toString('utf8')) as Record<string, unknown>);
+    });
+  });
+}
+
+function closed(ws: WebSocket): Promise<void> {
+  return new Promise((resolve) => ws.once('close', () => { resolve(); }));
+}
+
+describe('voice webhook (P1.6, AC1.1, AC1.4, AC2.1)', () => {
+  it('returns Conversation Relay TwiML for a correctly signed request', async () => {
+    const h = await start();
+    const body = webhookBody(testCallSid(1));
+    const res = await postVoice(h, body, sign(`${TEST_BASE_URL}/voice`, body));
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toMatch(/text\/xml/);
+    expect(res.body).toContain(`<ConversationRelay url="${WSS_URL}"`);
+    expect(res.body).toMatch(/welcomeGreeting="[^"]*training simulation/);
+    const session = await h.repo.findByCallSid(TENANT, testCallSid(1));
+    expect(session?.status).toBe('CREATED');
+    expect(res.body).toContain(`<Parameter name="correlationId" value="${session?.correlationId ?? ''}"/>`);
+  });
+
+  it('rejects a missing signature with 403 and creates no session', async () => {
+    const h = await start();
+    const res = await postVoice(h, webhookBody(testCallSid(1)));
+    expect(res.statusCode).toBe(403);
+    expect(res.body).not.toContain('<Response>');
+    expect(await h.repo.findByCallSid(TENANT, testCallSid(1))).toBeUndefined();
+  });
+
+  it('rejects a signature for a different body with 403', async () => {
+    const h = await start();
+    const signed = webhookBody(testCallSid(1));
+    const res = await postVoice(h, webhookBody(testCallSid(2)), sign(`${TEST_BASE_URL}/voice`, signed));
+    expect(res.statusCode).toBe(403);
+  });
+
+  it('rejects a malformed CallSid with 400', async () => {
+    const h = await start();
+    const body = { ...webhookBody(testCallSid(1)), CallSid: 'not-a-sid' };
+    const res = await postVoice(h, body, sign(`${TEST_BASE_URL}/voice`, body));
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('does not create a second session for a duplicate webhook', async () => {
+    const h = await start();
+    const body = webhookBody(testCallSid(1));
+    const sig = sign(`${TEST_BASE_URL}/voice`, body);
+    await postVoice(h, body, sig);
+    const first = await h.repo.findByCallSid(TENANT, testCallSid(1));
+    await postVoice(h, body, sig);
+    const second = await h.repo.findByCallSid(TENANT, testCallSid(1));
+    expect(second?.id).toBe(first?.id);
+  });
+
+  it('rate limits the webhook per client', async () => {
+    const h = await start({ RATE_LIMIT_PER_MINUTE: '2' });
+    const codes: number[] = [];
+    for (let i = 0; i < 3; i++) codes.push((await postVoice(h, webhookBody(testCallSid(1)))).statusCode);
+    expect(codes).toEqual([403, 403, 429]);
+  });
+
+  it('rejects oversized bodies', async () => {
+    const h = await start();
+    const res = await h.built.app.inject({
+      method: 'POST',
+      url: '/voice',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: `CallSid=${'x'.repeat(20_000)}`,
+    });
+    expect(res.statusCode).toBe(413);
+  });
+});
+
+describe('health and readiness (P1.10, AC1.5)', () => {
+  it('reports live and ready, then not ready when the store is down', async () => {
+    const h = await start();
+    expect((await h.built.app.inject({ method: 'GET', url: '/healthz' })).statusCode).toBe(200);
+    expect((await h.built.app.inject({ method: 'GET', url: '/readyz' })).statusCode).toBe(200);
+    h.repo.setAvailable(false);
+    const res = await h.built.app.inject({ method: 'GET', url: '/readyz' });
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toEqual({ status: 'not_ready' });
+    expect((await h.built.app.inject({ method: 'GET', url: '/healthz' })).statusCode).toBe(200);
+  });
+});
+
+describe('relay websocket (P1.7, P1.12, AC1.2, AC1.3, AC1.7)', () => {
+  it('refuses a handshake without a signature', async () => {
+    const h = await start();
+    await expect(connectRelay(h, undefined)).rejects.toThrow('HTTP 403');
+  });
+
+  it('refuses a handshake signed with the wrong token', async () => {
+    const h = await start();
+    await expect(connectRelay(h, sign(WSS_URL, {}, 'wrong-token'))).rejects.toThrow('HTTP 403');
+  });
+
+  it('returns 404 for other upgrade paths', async () => {
+    const h = await start();
+    const ws = new WebSocket(`ws://127.0.0.1:${String(h.port)}/elsewhere`, {
+      headers: { 'x-twilio-signature': sign(WSS_URL) },
+    });
+    await expect(
+      new Promise((_res, rej) => ws.once('unexpected-response', (_q, r) => { rej(new Error(`HTTP ${String(r.statusCode)}`)); })),
+    ).rejects.toThrow('HTTP 404');
+  });
+
+  it('runs a full call: webhook, setup, prompt, reply, normal close', async () => {
+    const h = await start();
+    const body = webhookBody(testCallSid(1));
+    await postVoice(h, body, sign(`${TEST_BASE_URL}/voice`, body));
+    const session = await h.repo.findByCallSid(TENANT, testCallSid(1));
+
+    const ws = await connectRelay(h, sign(WSS_URL));
+    ws.send(
+      JSON.stringify({
+        type: 'setup',
+        sessionId: 'VX00000000000000000000000000000000',
+        callSid: testCallSid(1),
+        from: FICTIONAL_CALLER,
+        to: FICTIONAL_CALLED,
+        customParameters: { correlationId: session?.correlationId },
+      }),
+    );
+    await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ACTIVE');
+
+    const reply = nextMessage(ws);
+    ws.send(JSON.stringify({ type: 'prompt', voicePrompt: 'Is anyone there?', lang: 'en-US', last: true }));
+    expect(await reply).toEqual({
+      type: 'text',
+      token: 'I heard you say: Is anyone there?. The character simulation is not connected yet.',
+      last: true,
+    });
+
+    ws.send(JSON.stringify({ type: 'interrupt', utteranceUntilInterrupt: 'I heard', durationUntilInterruptMs: 300 }));
+    const done = closed(ws);
+    ws.close(1000);
+    await done;
+    await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ENDED');
+
+    const events = await h.repo.listEvents(TENANT, session?.id ?? '');
+    expect(events.map((e) => `${e.type}:${e.to ?? ''}`)).toEqual([
+      'session.created:CREATED',
+      'session.transition:ACTIVE',
+      'session.transition:ENDED',
+    ]);
+    expect(events.every((e) => e.correlationId === session?.correlationId)).toBe(true);
+    expect(events.map((e) => e.seq)).toEqual([1, 2, 3]);
+  });
+
+  it('reattaches the same session after a drop and reconnect', async () => {
+    const h = await start({ RECONNECT_GRACE_MS: '5000' });
+    const body = webhookBody(testCallSid(1));
+    await postVoice(h, body, sign(`${TEST_BASE_URL}/voice`, body));
+    const setup = { type: 'setup', sessionId: 'VX1', callSid: testCallSid(1) };
+
+    const ws1 = await connectRelay(h, sign(WSS_URL));
+    ws1.send(JSON.stringify(setup));
+    await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ACTIVE');
+    const gone = closed(ws1);
+    ws1.terminate(); // abnormal close (1006)
+    await gone;
+    await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'DISCONNECTED');
+
+    const ws2 = await connectRelay(h, sign(WSS_URL));
+    ws2.send(JSON.stringify({ ...setup, connectionType: 'reconnect', reconnectAttempt: 1 }));
+    await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ACTIVE');
+    const s = await h.repo.findByCallSid(TENANT, testCallSid(1));
+    expect(s?.connectionCount).toBe(2);
+    ws2.close(1000);
+  });
+
+  it('ends a dropped session when no reconnect arrives in time', async () => {
+    const h = await start({ RECONNECT_GRACE_MS: '100' });
+    const body = webhookBody(testCallSid(1));
+    await postVoice(h, body, sign(`${TEST_BASE_URL}/voice`, body));
+    const ws = await connectRelay(h, sign(WSS_URL));
+    ws.send(JSON.stringify({ type: 'setup', sessionId: 'VX1', callSid: testCallSid(1) }));
+    await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ACTIVE');
+    ws.terminate();
+    await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.endReason === 'reconnect_timeout');
+  });
+
+  it('keeps the auth token, caller numbers and caller speech out of all logs', async () => {
+    const h = await start();
+    const body = webhookBody(testCallSid(1));
+    await postVoice(h, body, sign(`${TEST_BASE_URL}/voice`, body));
+    await postVoice(h, body, 'bad-signature');
+    const ws = await connectRelay(h, sign(WSS_URL));
+    ws.send(JSON.stringify({ type: 'setup', sessionId: 'VX1', callSid: testCallSid(1), from: FICTIONAL_CALLER }));
+    const reply = nextMessage(ws);
+    ws.send(JSON.stringify({ type: 'prompt', voicePrompt: 'private caller words', last: true }));
+    await reply;
+    ws.close(1000);
+    await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ENDED');
+
+    expect(h.sink.lines.length).toBeGreaterThan(0);
+    expect(h.sink.text).not.toContain(TEST_AUTH_TOKEN);
+    expect(h.sink.text).not.toContain(FICTIONAL_CALLER);
+    expect(h.sink.text).not.toContain(FICTIONAL_CALLED);
+    expect(h.sink.text).not.toContain('private caller words');
+  });
+});
