@@ -1,0 +1,42 @@
+{
+  "name": "crisisline",
+  "version": "0.1.0",
+  "description": "Voice-first NPC crisis-negotiation training simulator on Twilio Conversation Relay. Training simulation only; not an emergency or crisis service.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node --env-file-if-exists=.env dist/server.js",
+    "dev": "node --env-file-if-exists=.env --watch --import tsx src/server.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "scan:secrets": "powershell -NoProfile -ExecutionPolicy Bypass -File .kiro/hooks/scan-secrets.ps1",
+    "audit": "npm audit --audit-level=low"
+  },
+  "dependencies": {
+    "@fastify/formbody": "9.0.2",
+    "fastify": "5.12.10",
+    "pino": "10.4.0",
+    "twilio": "6.4.1",
+    "ws": "8.23.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.12",
+    "@types/ws": "8.18.2",
+    "eslint": "10.17.0",
+    "tsx": "4.23.18",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.79.0",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

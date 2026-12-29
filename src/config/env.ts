@@ -1,0 +1,130 @@
+import { z } from 'zod';
+
+/** Empty strings in .env mean "not set". */
+const optionalString = z
+  .string()
+  .trim()
+  .optional()
+  .transform((v) => (v === undefined || v === '' ? undefined : v));
+
+const optionalBoolean = optionalString.pipe(
+  z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === 'true')),
+);
+
+/** Values below are from the <ConversationRelay> TwiML reference (see docs/integration-evidence.md). */
+const interruptMode = z.enum(['none', 'dtmf', 'speech', 'any']);
+
+const EnvSchema = z
+  .object({
+    PUBLIC_BASE_URL: z
+      .url({ protocol: /^https$/ })
+      .transform((v) => v.replace(/\/+$/, '')),
+    TWILIO_AUTH_TOKEN: z.string().min(1),
+    PORT: z.coerce.number().int().min(0).max(65535).default(8080),
+    HOST: z.string().default('0.0.0.0'),
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+    TRUST_PROXY: optionalBoolean.transform((v) => v ?? false),
+    DEFAULT_TENANT_ID: z.string().min(1).default('demo-tenant'),
+
+    TTS_PROVIDER: optionalString.pipe(z.enum(['Google', 'Amazon', 'ElevenLabs']).optional()),
+    TTS_VOICE: optionalString,
+    CR_LANGUAGE: optionalString,
+    CR_INTERRUPT_SENSITIVITY: optionalString.pipe(z.enum(['high', 'medium', 'low']).optional()),
+    CR_IGNORE_BACKCHANNEL: optionalBoolean,
+    CR_TURN_DETECTION: optionalBoolean,
+    CR_TURN_MIN_SILENCE_MS: optionalString
+      .transform((v) => (v === undefined ? undefined : Number(v)))
+      .pipe(z.number().int().min(100).max(2000).optional()),
+    CR_WELCOME_GREETING_INTERRUPTIBLE: optionalString.pipe(interruptMode.default('none')),
+    CR_APPLICATION_RECONNECT: optionalBoolean.transform((v) => v ?? true),
+
+    RECONNECT_GRACE_MS: z.coerce.number().int().min(0).max(120_000).default(15_000),
+    RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(30),
+  })
+  .superRefine((env, ctx) => {
+    if (env.CR_TURN_MIN_SILENCE_MS !== undefined && env.CR_TURN_DETECTION !== true) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CR_TURN_MIN_SILENCE_MS'],
+        message: 'turnMinSilence applies only when CR_TURN_DETECTION=true',
+      });
+    }
+    if (env.TTS_VOICE !== undefined && env.TTS_PROVIDER === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['TTS_VOICE'],
+        message: 'TTS_VOICE requires TTS_PROVIDER',
+      });
+    }
+  });
+
+export interface AppConfig {
+  publicBaseUrl: string;
+  twilioAuthToken: string;
+  port: number;
+  host: string;
+  logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
+  trustProxy: boolean;
+  defaultTenantId: string;
+  relay: {
+    ttsProvider: 'Google' | 'Amazon' | 'ElevenLabs' | undefined;
+    voice: string | undefined;
+    language: string | undefined;
+    interruptSensitivity: 'high' | 'medium' | 'low' | undefined;
+    ignoreBackchannel: boolean | undefined;
+    turnDetection: boolean | undefined;
+    turnMinSilenceMs: number | undefined;
+    welcomeGreetingInterruptible: 'none' | 'dtmf' | 'speech' | 'any';
+    applicationReconnect: boolean;
+  };
+  reconnectGraceMs: number;
+  rateLimitPerMinute: number;
+}
+
+export class ConfigError extends Error {
+  constructor(public readonly issues: string[]) {
+    // Issue text names variables and rules only, never values.
+    super(`Invalid configuration:\n- ${issues.join('\n- ')}`);
+    this.name = 'ConfigError';
+  }
+}
+
+export function loadConfig(env: Record<string, string | undefined>): AppConfig {
+  const parsed = EnvSchema.safeParse(env);
+  if (!parsed.success) {
+    throw new ConfigError(
+      parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`),
+    );
+  }
+  const e = parsed.data;
+  return {
+    publicBaseUrl: e.PUBLIC_BASE_URL,
+    twilioAuthToken: e.TWILIO_AUTH_TOKEN,
+    port: e.PORT,
+    host: e.HOST,
+    logLevel: e.LOG_LEVEL,
+    trustProxy: e.TRUST_PROXY,
+    defaultTenantId: e.DEFAULT_TENANT_ID,
+    relay: {
+      ttsProvider: e.TTS_PROVIDER,
+      voice: e.TTS_VOICE,
+      language: e.CR_LANGUAGE,
+      interruptSensitivity: e.CR_INTERRUPT_SENSITIVITY,
+      ignoreBackchannel: e.CR_IGNORE_BACKCHANNEL,
+      turnDetection: e.CR_TURN_DETECTION,
+      turnMinSilenceMs: e.CR_TURN_MIN_SILENCE_MS,
+      welcomeGreetingInterruptible: e.CR_WELCOME_GREETING_INTERRUPTIBLE,
+      applicationReconnect: e.CR_APPLICATION_RECONNECT,
+    },
+    reconnectGraceMs: e.RECONNECT_GRACE_MS,
+    rateLimitPerMinute: e.RATE_LIMIT_PER_MINUTE,
+  };
+}
+
+/** Values that must never appear in logs. */
+export function secretValues(config: AppConfig): string[] {
+  return [config.twilioAuthToken].filter((s) => s.length > 0);
+}

@@ -1,0 +1,89 @@
+import twilio from 'twilio';
+import { loadConfig, type AppConfig } from '../src/config/env.js';
+import { createLogger } from '../src/observability/logger.js';
+import type { Clock, Timers } from '../src/simulation/session-service.js';
+
+/** Dummy token for tests only. It doubles as a log canary: it must never appear in log output. */
+export const TEST_AUTH_TOKEN = 'canary-auth-token-0f1e2d3c4b5a69788796a5b4c3d2e1f0';
+export const TEST_BASE_URL = 'https://crisisline.test';
+/** Fictional numbers in the reserved 555-0100..0199 range. */
+export const FICTIONAL_CALLER = '+12065550142';
+export const FICTIONAL_CALLED = '+12065550199';
+
+export function testCallSid(n = 1): string {
+  return `CA${n.toString(16).padStart(32, '0')}`;
+}
+
+export function makeConfig(overrides: Record<string, string> = {}): AppConfig {
+  return loadConfig({
+    PUBLIC_BASE_URL: TEST_BASE_URL,
+    TWILIO_AUTH_TOKEN: TEST_AUTH_TOKEN,
+    LOG_LEVEL: 'debug',
+    RECONNECT_GRACE_MS: '1000',
+    ...overrides,
+  });
+}
+
+export function sign(url: string, params: Record<string, string> = {}, token = TEST_AUTH_TOKEN): string {
+  return twilio.getExpectedTwilioSignature(token, url, params);
+}
+
+export class LogSink {
+  readonly lines: string[] = [];
+  write(line: string): void {
+    this.lines.push(line);
+  }
+  get text(): string {
+    return this.lines.join('');
+  }
+  records(): Record<string, unknown>[] {
+    return this.lines.map((l) => JSON.parse(l) as Record<string, unknown>);
+  }
+}
+
+export function makeLogger(sink: LogSink, secrets: string[] = [TEST_AUTH_TOKEN]) {
+  return createLogger({ level: 'debug', secrets, dest: sink });
+}
+
+export class FakeClock implements Clock {
+  constructor(private t = Date.parse('2026-12-29T12:00:00.000Z')) {}
+  now(): Date {
+    return new Date(this.t);
+  }
+  advance(ms: number): void {
+    this.t += ms;
+  }
+}
+
+/** Manually driven timers. `runAll()` fires every pending callback. */
+export class FakeTimers implements Timers {
+  private nextId = 1;
+  readonly pending = new Map<number, { fn: () => void; ms: number }>();
+  setTimeout(fn: () => void, ms: number): unknown {
+    const id = this.nextId++;
+    this.pending.set(id, { fn, ms });
+    return id;
+  }
+  clearTimeout(handle: unknown): void {
+    this.pending.delete(handle as number);
+  }
+  runAll(): void {
+    const items = [...this.pending.values()];
+    this.pending.clear();
+    for (const t of items) t.fn();
+  }
+}
+
+export function sequentialIds(prefix = 'id'): () => string {
+  let n = 0;
+  return () => `${prefix}-${String(++n)}`;
+}
+
+/** Waits until a predicate holds, for async event-driven tests. */
+export async function waitFor(pred: () => boolean | Promise<boolean>, timeoutMs = 2000): Promise<void> {
+  const start = Date.now();
+  while (!(await pred())) {
+    if (Date.now() - start > timeoutMs) throw new Error('waitFor timed out');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}

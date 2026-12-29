@@ -1,0 +1,109 @@
+import type { IncomingMessage } from 'node:http';
+import type { Duplex } from 'node:stream';
+import type { FastifyInstance } from 'fastify';
+import type { Logger } from 'pino';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { websocketSignatureUrls, type SignatureValidator } from '../adapters/twilio/signature.js';
+import { RelayConnection, type TurnResponder } from '../simulation/relay-connection.js';
+import type { SessionService } from '../simulation/session-service.js';
+import type { TenantContext } from '../store/types.js';
+import { RELAY_WS_PATH } from './webhook.js';
+
+const MAX_PAYLOAD_BYTES = 64 * 1024;
+
+export interface RelayWsDeps {
+  wssUrl: string;
+  tenant: TenantContext;
+  validator: SignatureValidator;
+  sessions: SessionService;
+  responder: TurnResponder;
+  logger: Logger;
+  applicationReconnect: boolean;
+}
+
+function reject(socket: Duplex, status: 403 | 404): void {
+  const text = status === 403 ? 'Forbidden' : 'Not Found';
+  socket.write(`HTTP/1.1 ${String(status)} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+  socket.destroy();
+}
+
+/**
+ * Accepts Conversation Relay WebSocket connections on RELAY_WS_PATH.
+ * The X-Twilio-Signature header is validated before the upgrade completes.
+ */
+export function attachRelayWebSocket(app: FastifyInstance, deps: RelayWsDeps): WebSocketServer {
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD_BYTES });
+  const signatureUrls = websocketSignatureUrls(deps.wssUrl);
+
+  app.server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    const path = (req.url ?? '').split('?')[0];
+    if (path !== RELAY_WS_PATH) {
+      reject(socket, 404);
+      return;
+    }
+    const sig = req.headers['x-twilio-signature'];
+    const signature = typeof sig === 'string' ? sig : undefined;
+    const matched = signatureUrls.findIndex((u) => deps.validator.isValid(signature, u, {}));
+    if (matched === -1) {
+      deps.logger.warn('relay websocket rejected: invalid or missing signature');
+      reject(socket, 403);
+      return;
+    }
+    // Record which URL form Twilio signed, to close open question in integration-evidence.md.
+    deps.logger.info({ signatureUrlForm: matched === 0 ? 'wss' : 'https' }, 'relay websocket signature valid');
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      wss.emit('connection', ws, req);
+    });
+  });
+
+  wss.on('connection', (ws: WebSocket) => {
+    const connection = new RelayConnection({
+      tenant: deps.tenant,
+      sessions: deps.sessions,
+      responder: deps.responder,
+      logger: deps.logger,
+      applicationReconnect: deps.applicationReconnect,
+      transport: {
+        send: (data) => {
+          ws.send(data);
+        },
+        close: (code, reason) => {
+          ws.close(code, reason);
+        },
+      },
+    });
+    // Process messages in order: each waits for the previous one.
+    let chain = Promise.resolve();
+    ws.on('message', (data, isBinary) => {
+      if (isBinary) {
+        deps.logger.warn('binary relay message ignored');
+        return;
+      }
+      const text = Buffer.isBuffer(data) ? data.toString('utf8') : Buffer.from(data as ArrayBuffer).toString('utf8');
+      chain = chain
+        .then(() => connection.handleRaw(text))
+        .catch((err: unknown) => {
+          deps.logger.error({ err }, 'relay message handling failed');
+        });
+    });
+    ws.on('close', (code) => {
+      chain = chain
+        .then(() => connection.onClose(code))
+        .catch((err: unknown) => {
+          deps.logger.error({ err }, 'relay close handling failed');
+        });
+    });
+    ws.on('error', (err) => {
+      deps.logger.warn({ err }, 'relay websocket error');
+    });
+  });
+
+  app.addHook('onClose', (_instance, done) => {
+    for (const client of wss.clients) client.terminate();
+    wss.close(() => {
+      done();
+    });
+  });
+
+  return wss;
+}

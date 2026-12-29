@@ -1,0 +1,70 @@
+# Integration Evidence
+
+Rule: record only what was read from an official source. Anything else stays UNVERIFIED.
+
+## Twilio Conversation Relay
+
+Accessed: 2026-12-29. SDK/API version: not applicable yet (no SDK installed).
+
+| Source | URL | Page `dateModified` |
+|---|---|---|
+| WebSocket messages | https://www.twilio.com/docs/voice/conversationrelay/websocket-messages | 2026-11-18 |
+| `<ConversationRelay>` TwiML | https://www.twilio.com/docs/voice/twiml/connect/conversationrelay | not recorded |
+| Onboarding | https://www.twilio.com/docs/voice/conversationrelay/onboarding | 2026-09-25 |
+| OpenAI starter (README only) | https://github.com/robinske/cr-demo/tree/feature/step4-tool-calling | n/a |
+
+### TwiML
+
+```xml
+<Response>
+  <Connect action="https://myhttpserver.com/connect_action">
+    <ConversationRelay url="wss://mywebsocketserver.com/websocket" welcomeGreeting="Hi! Ask me anything!" />
+  </Connect>
+</Response>
+```
+
+Attributes listed on the TwiML reference page: `url`, `welcomeGreeting`, `welcomeGreetingInterruptible`, `language`, `ttsLanguage`, `ttsProvider`, `voice`, `transcriptionLanguage`, `transcriptionProvider`, `speechModel`, `eotThreshold`, `turnMinSilence`, `turnDetection`, `includeInPrompt`, `partialPrompts`, `partialPromptOnHangup`, `interruptible`, `interruptSensitivity`, `speechTimeout`, `dtmfDetection`, `reportInputDuringAgentSpeech`, `ignoreBackchannel`, `echoPromptFiltering`, `preemptible`, `hints`, `events`, `intelligenceService`, `conversationConfiguration`, `conversationId`, `profanityFilter`, `applicationReconnect`, `debug`. Value ranges and defaults are UNVERIFIED until Phase 1 reads each.
+
+`ttsProvider` choices: `Google`, `Amazon`, `ElevenLabs`. Voice names: UNVERIFIED.
+
+### Messages from Twilio
+
+`setup` (fields include `sessionId`, `callSid`, `from`, `to`, `direction`, `customParameters`; with `applicationReconnect="true"` also `connectionType` and `reconnectAttempt`), `prompt` (`voicePrompt`, `lang`, `last`), `dtmf` (`digit`), `interrupt` (`utteranceUntilInterrupt`, `durationUntilInterruptMs`), `info`, `error`.
+
+### Messages to Twilio
+
+- `text`: `token`, `last`, optional `lang`, `interruptible`, `preemptible`. Docs say do not trim tokens and stream them as available.
+- `play`, `sendDigits`, `language`, `config`, `hints`.
+- `end` with optional string `handoffData`, returned in the `<Connect action>` callback.
+
+### Authentication
+
+Twilio sends `X-Twilio-Signature` on the WebSocket handshake. Validate with the auth token and request URL, and accept only valid signatures. The exact URL string used for the computation (scheme, host, port behind a tunnel) is UNVERIFIED and must be tested in Phase 1.
+
+### Errors and limits
+
+- Unknown or invalid outbound fields return error 64107 and do not end the session. Ten consecutive malformed messages close the socket with code 1007.
+- Without `applicationReconnect="true"`, a dropped WebSocket fails the call. With it, Twilio buffers up to 500 inbound events or 10 seconds of history and reconnects with a new `setup` message.
+- Error 64109 (concurrency limit) and 64104 (max call duration) end the session. The numeric limits are UNVERIFIED.
+
+### Account prerequisite
+
+Accept the predictive and generative AI/ML addendum in Console (Voice, Settings, Privacy and Security). Create a TwiML App whose Voice URL returns the TwiML above.
+
+### Attribute values used in Phase 1 (from the TwiML reference, accessed 2026-12-29)
+
+- `welcomeGreetingInterruptible` and `interruptible`: `none`, `dtmf`, `speech`, `any`.
+- `interruptSensitivity`: `high`, `medium`, `low`.
+- `turnMinSilence`: integer 100 to 2000 ms, applies only when `turnDetection` is `true`. Docs advise `speechTimeout` at least 300 ms above it (not yet configurable).
+- `applicationReconnect`: `true` keeps the call up and reconnects with a `setup` whose `connectionType` is `reconnect`.
+- `<Parameter name value>` children of `<ConversationRelay>` arrive in `setup.customParameters`. Docs warn not to put PCI data in them. CrisisLine sends only a random correlation ID.
+
+### SDK used for signature validation
+
+`twilio` npm package 6.4.1 (`lib/webhooks/webhooks.d.ts`): `validateRequest(authToken, twilioHeader, url, params, algorithm?)` and `getExpectedTwilioSignature(authToken, url, params, algorithm?)`. Default algorithm is HMAC_SHA1 with the auth token. HMAC_SHA256 with a shared key also exists. CrisisLine uses the default.
+
+### Caveats
+
+- A mid-session voice switch for character handoff is UNVERIFIED (open question Q4).
+- Starter code, Anthropic and Gemini starters, TAC SDKs, multilingual sample, and the hackathon resources page are NOT REVIEWED.
+- Pricing and free-tier limits are UNVERIFIED.

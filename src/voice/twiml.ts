@@ -1,0 +1,59 @@
+import type { AppConfig } from '../config/env.js';
+
+/**
+ * Builds <Connect><ConversationRelay> TwiML.
+ * Attribute names and allowed values: https://www.twilio.com/docs/voice/twiml/connect/conversationrelay
+ * (accessed 2026-12-29). Optional voice settings are omitted when not configured, so Twilio
+ * defaults apply rather than values we have not verified.
+ */
+export function escapeXmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+export interface RelayTwimlInput {
+  websocketUrl: string;
+  welcomeGreeting: string;
+  relay: AppConfig['relay'];
+  parameters: Record<string, string>;
+}
+
+export function buildConversationRelayTwiml(input: RelayTwimlInput): string {
+  const { relay } = input;
+  const attrs: [string, string | undefined][] = [
+    ['url', input.websocketUrl],
+    ['welcomeGreeting', input.welcomeGreeting],
+    ['welcomeGreetingInterruptible', relay.welcomeGreetingInterruptible],
+    ['applicationReconnect', String(relay.applicationReconnect)],
+    ['language', relay.language],
+    ['ttsProvider', relay.ttsProvider],
+    ['voice', relay.voice],
+    ['interruptSensitivity', relay.interruptSensitivity],
+    ['ignoreBackchannel', relay.ignoreBackchannel === undefined ? undefined : String(relay.ignoreBackchannel)],
+    ['turnDetection', relay.turnDetection === undefined ? undefined : String(relay.turnDetection)],
+    ['turnMinSilence', relay.turnMinSilenceMs === undefined ? undefined : String(relay.turnMinSilenceMs)],
+  ];
+  const attrText = attrs
+    .filter((a): a is [string, string] => a[1] !== undefined)
+    .map(([k, v]) => `${k}="${escapeXmlAttr(v)}"`)
+    .join(' ');
+  const params = Object.entries(input.parameters)
+    .map(([name, value]) => `<Parameter name="${escapeXmlAttr(name)}" value="${escapeXmlAttr(value)}"/>`)
+    .join('');
+  return (
+    '<?xml version="1.0" encoding="UTF-8"?>' +
+    `<Response><Connect><ConversationRelay ${attrText}>${params}</ConversationRelay></Connect></Response>`
+  );
+}
+
+/** Spoken when the request is valid but the service cannot start a session. */
+export function buildUnavailableTwiml(): string {
+  return (
+    '<?xml version="1.0" encoding="UTF-8"?>' +
+    '<Response><Say>Sorry, the CrisisLine training simulator is unavailable right now. Please try again later.</Say><Hangup/></Response>'
+  );
+}
