@@ -4,7 +4,7 @@ import type { SignatureValidator } from '../adapters/twilio/signature.js';
 import type { HandoffController } from '../handoffs/controller.js';
 import type { SessionService } from '../simulation/session-service.js';
 import type { SessionRecord, TenantContext } from '../store/types.js';
-import { TRAINING_NOTICE } from '../safety/notices.js';
+import { OPENING_GREETING } from '../safety/notices.js';
 import { buildConversationRelayTwiml, buildHangupTwiml, buildUnavailableTwiml } from './twiml.js';
 import type { FixedWindowRateLimiter } from './rate-limit.js';
 
@@ -42,6 +42,8 @@ export interface VoiceWebhookDeps {
   rateLimiter: FixedWindowRateLimiter;
   /** Voice settings of the character who opens the call; empty fields fall back to config. */
   openingVoice: (session: SessionRecord) => VoiceSettings;
+  /** Pseudonymous trainee id for a caller number, or undefined when not linkable. */
+  traineeFor: (from: string | undefined) => Promise<string | undefined>;
 }
 
 /**
@@ -91,9 +93,12 @@ export function registerVoiceWebhook(app: FastifyInstance, deps: VoiceWebhookDep
     const verified = await verifiedParams(deps, req, reply);
     if (!verified) return reply;
     try {
-      const session = await deps.sessions.registerCall(deps.tenant, verified.callSid);
+      const from = verified.params.From;
+      // The caller number is used only to derive a pseudonymous key; it is never stored or logged.
+      const traineeId = await deps.traineeFor(typeof from === 'string' ? from : undefined);
+      const session = await deps.sessions.registerCall(deps.tenant, verified.callSid, traineeId === undefined ? {} : { traineeId });
       req.log.info({ correlationId: session.correlationId, sessionId: session.id }, 'voice webhook accepted');
-      return await reply.type('text/xml').send(relayTwiml(session, TRAINING_NOTICE, deps.openingVoice(session)));
+      return await reply.type('text/xml').send(relayTwiml(session, OPENING_GREETING, deps.openingVoice(session)));
     } catch (err) {
       req.log.error({ err }, 'voice webhook failed to register session');
       return reply.code(200).type('text/xml').send(buildUnavailableTwiml());

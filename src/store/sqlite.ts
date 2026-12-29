@@ -4,19 +4,29 @@ import { DatabaseSync } from 'node:sqlite';
 import type { SessionStatus } from '../simulation/lifecycle.js';
 import {
   SequenceConflictError,
+  type AuditEntry,
+  type ConsentRecord,
+  type ConsentStatus,
   type LifecycleEvent,
   type NewSessionInput,
+  type PurgeCounts,
+  type PurgeCutoffs,
   type SessionRecord,
+  type SessionSummary,
   type Store,
   type StoredScenarioEvent,
   type TenantContext,
+  type TraineeDeletionCounts,
+  type TraineeRecord,
+  type TranscriptTurn,
 } from './types.js';
 
 /**
  * SQLite store using Node's built-in `node:sqlite` (no native dependency).
  * Every query filters by tenant_id; the tenant comes from TenantContext, never from a request.
- * Event tables are append-only by application convention: the code issues no UPDATE or DELETE
- * on them. SQLite does not enforce this, so the store is not called immutable.
+ * Event and audit tables are append-only by application convention: the code never UPDATEs them,
+ * and DELETEs only for the retention purge and trainee deletion (R7.4, R7.5). SQLite does not
+ * enforce this, so the store is not called immutable.
  */
 
 interface Migration {
@@ -71,6 +81,66 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    // Phase 5: trainees, consent, transcripts, summaries, audit log (R7, AC2.5).
+    version: 2,
+    sql: `
+      ALTER TABLE sessions ADD COLUMN trainee_id TEXT;
+      ALTER TABLE sessions ADD COLUMN consent_status TEXT NOT NULL DEFAULT 'pending';
+      CREATE INDEX sessions_by_trainee ON sessions (tenant_id, trainee_id);
+      CREATE TABLE trainees (
+        tenant_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        caller_key TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (tenant_id, id),
+        UNIQUE (tenant_id, caller_key)
+      );
+      CREATE TABLE consents (
+        tenant_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        method TEXT NOT NULL,
+        outcome TEXT NOT NULL,
+        at TEXT NOT NULL
+      );
+      CREATE INDEX consents_by_session ON consents (tenant_id, session_id);
+      CREATE TABLE transcript_turns (
+        tenant_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        idx INTEGER NOT NULL,
+        turn_id TEXT NOT NULL,
+        speaker TEXT NOT NULL,
+        character_id TEXT,
+        text TEXT NOT NULL,
+        at TEXT NOT NULL,
+        PRIMARY KEY (tenant_id, session_id, idx)
+      );
+      CREATE INDEX transcript_by_time ON transcript_turns (tenant_id, at);
+      CREATE TABLE session_summaries (
+        tenant_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        at TEXT NOT NULL,
+        PRIMARY KEY (tenant_id, session_id)
+      );
+      CREATE TABLE audit_log (
+        tenant_id TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        actor TEXT NOT NULL,
+        action TEXT NOT NULL,
+        target TEXT NOT NULL,
+        details TEXT NOT NULL,
+        correlation_id TEXT,
+        at TEXT NOT NULL,
+        PRIMARY KEY (tenant_id, seq)
+      );
+      CREATE TABLE audit_seq (
+        tenant_id TEXT PRIMARY KEY,
+        last_seq INTEGER NOT NULL
+      );
+    `,
+  },
 ];
 
 type Row = Record<string, unknown>;
@@ -106,6 +176,31 @@ function toSession(row: Row): SessionRecord {
     updatedAt: str(row, 'updated_at'),
     endedAt: optStr(row, 'ended_at'),
     endReason: optStr(row, 'end_reason'),
+    traineeId: optStr(row, 'trainee_id'),
+    consentStatus: str(row, 'consent_status') as ConsentStatus,
+  };
+}
+
+function toTranscript(r: Row): TranscriptTurn {
+  return {
+    sessionId: str(r, 'session_id'),
+    turnId: str(r, 'turn_id'),
+    speaker: str(r, 'speaker') as TranscriptTurn['speaker'],
+    characterId: optStr(r, 'character_id'),
+    text: str(r, 'text'),
+    at: str(r, 'at'),
+  };
+}
+
+function toAudit(r: Row): AuditEntry {
+  return {
+    seq: num(r, 'seq'),
+    actor: str(r, 'actor'),
+    action: str(r, 'action'),
+    target: str(r, 'target'),
+    details: str(r, 'details'),
+    correlationId: optStr(r, 'correlation_id'),
+    at: str(r, 'at'),
   };
 }
 
@@ -169,8 +264,8 @@ export class SqliteStore implements Store {
         this.db
           .prepare(
             `INSERT INTO sessions (tenant_id, id, call_sid, correlation_id, scenario_id, scenario_version, status,
-               connection_count, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, 'CREATED', 0, ?, ?)`,
+               connection_count, created_at, updated_at, trainee_id, consent_status)
+             VALUES (?, ?, ?, ?, ?, ?, 'CREATED', 0, ?, ?, ?, 'pending')`,
           )
           .run(
             ctx.tenantId,
@@ -181,6 +276,7 @@ export class SqliteStore implements Store {
             input.scenarioVersion,
             input.now,
             input.now,
+            input.traineeId ?? null,
           );
         const row = this.db.prepare('SELECT * FROM sessions WHERE tenant_id = ? AND id = ?').get(ctx.tenantId, input.newId);
         if (!row) throw new Error('session insert failed');
@@ -203,10 +299,21 @@ export class SqliteStore implements Store {
     if (s.tenantId !== ctx.tenantId) return Promise.reject(new Error('tenant mismatch on save'));
     const result = this.db
       .prepare(
-        `UPDATE sessions SET status = ?, relay_session_id = ?, connection_count = ?, updated_at = ?, ended_at = ?, end_reason = ?
+        `UPDATE sessions SET status = ?, relay_session_id = ?, connection_count = ?, updated_at = ?, ended_at = ?, end_reason = ?,
+           consent_status = ?
          WHERE tenant_id = ? AND id = ?`,
       )
-      .run(s.status, s.relaySessionId ?? null, s.connectionCount, s.updatedAt, s.endedAt ?? null, s.endReason ?? null, ctx.tenantId, s.id);
+      .run(
+        s.status,
+        s.relaySessionId ?? null,
+        s.connectionCount,
+        s.updatedAt,
+        s.endedAt ?? null,
+        s.endReason ?? null,
+        s.consentStatus,
+        ctx.tenantId,
+        s.id,
+      );
     return Number(result.changes) === 1 ? Promise.resolve() : Promise.reject(new Error('unknown session'));
   }
 
@@ -279,6 +386,147 @@ export class SqliteStore implements Store {
         correlationId: str(r, 'correlation_id'),
         at: str(r, 'at'),
       })),
+    );
+  }
+
+  getOrCreateTrainee(ctx: TenantContext, input: { callerKey: string; newId: string; now: string }): Promise<TraineeRecord> {
+    return Promise.resolve(
+      this.tx(() => {
+        this.db
+          .prepare('INSERT OR IGNORE INTO trainees (tenant_id, id, caller_key, created_at) VALUES (?, ?, ?, ?)')
+          .run(ctx.tenantId, input.newId, input.callerKey, input.now);
+        const row = this.db.prepare('SELECT * FROM trainees WHERE tenant_id = ? AND caller_key = ?').get(ctx.tenantId, input.callerKey);
+        if (!row) throw new Error('trainee insert failed');
+        return { id: str(row, 'id'), tenantId: ctx.tenantId, callerKey: str(row, 'caller_key'), createdAt: str(row, 'created_at') };
+      }),
+    );
+  }
+
+  findTrainee(ctx: TenantContext, id: string): Promise<TraineeRecord | undefined> {
+    const row = this.db.prepare('SELECT * FROM trainees WHERE tenant_id = ? AND id = ?').get(ctx.tenantId, id);
+    return Promise.resolve(
+      row ? { id: str(row, 'id'), tenantId: ctx.tenantId, callerKey: str(row, 'caller_key'), createdAt: str(row, 'created_at') } : undefined,
+    );
+  }
+
+  listSessionsByTrainee(ctx: TenantContext, traineeId: string): Promise<SessionRecord[]> {
+    const rows = this.db
+      .prepare('SELECT * FROM sessions WHERE tenant_id = ? AND trainee_id = ? ORDER BY created_at, id')
+      .all(ctx.tenantId, traineeId);
+    return Promise.resolve(rows.map(toSession));
+  }
+
+  recordConsent(ctx: TenantContext, c: ConsentRecord): Promise<void> {
+    this.db
+      .prepare('INSERT INTO consents (tenant_id, session_id, kind, method, outcome, at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(ctx.tenantId, c.sessionId, c.kind, c.method, c.outcome, c.at);
+    return Promise.resolve();
+  }
+
+  listConsents(ctx: TenantContext, sessionId: string): Promise<ConsentRecord[]> {
+    const rows = this.db.prepare('SELECT * FROM consents WHERE tenant_id = ? AND session_id = ? ORDER BY rowid').all(ctx.tenantId, sessionId);
+    return Promise.resolve(
+      rows.map((r) => ({
+        sessionId: str(r, 'session_id'),
+        kind: 'transcript' as const,
+        method: str(r, 'method') as ConsentRecord['method'],
+        outcome: str(r, 'outcome') as ConsentRecord['outcome'],
+        at: str(r, 'at'),
+      })),
+    );
+  }
+
+  appendTranscript(ctx: TenantContext, t: TranscriptTurn): Promise<void> {
+    this.tx(() => {
+      const row = this.db
+        .prepare('SELECT COALESCE(MAX(idx), 0) AS m FROM transcript_turns WHERE tenant_id = ? AND session_id = ?')
+        .get(ctx.tenantId, t.sessionId);
+      this.db
+        .prepare(
+          `INSERT INTO transcript_turns (tenant_id, session_id, idx, turn_id, speaker, character_id, text, at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(ctx.tenantId, t.sessionId, (row ? num(row, 'm') : 0) + 1, t.turnId, t.speaker, t.characterId ?? null, t.text, t.at);
+    });
+    return Promise.resolve();
+  }
+
+  listTranscript(ctx: TenantContext, sessionId: string): Promise<TranscriptTurn[]> {
+    const rows = this.db
+      .prepare('SELECT * FROM transcript_turns WHERE tenant_id = ? AND session_id = ? ORDER BY idx')
+      .all(ctx.tenantId, sessionId);
+    return Promise.resolve(rows.map(toTranscript));
+  }
+
+  saveSummary(ctx: TenantContext, s: SessionSummary): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO session_summaries (tenant_id, session_id, summary, at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (tenant_id, session_id) DO UPDATE SET summary = excluded.summary, at = excluded.at`,
+      )
+      .run(ctx.tenantId, s.sessionId, s.summary, s.at);
+    return Promise.resolve();
+  }
+
+  getSummary(ctx: TenantContext, sessionId: string): Promise<SessionSummary | undefined> {
+    const row = this.db.prepare('SELECT * FROM session_summaries WHERE tenant_id = ? AND session_id = ?').get(ctx.tenantId, sessionId);
+    return Promise.resolve(row ? { sessionId, summary: str(row, 'summary'), at: str(row, 'at') } : undefined);
+  }
+
+  appendAudit(ctx: TenantContext, e: Omit<AuditEntry, 'seq'>): Promise<AuditEntry> {
+    return Promise.resolve(
+      this.tx(() => {
+        // A per-tenant counter, so numbering never restarts after a purge deletes old entries.
+        const row = this.db.prepare('SELECT last_seq FROM audit_seq WHERE tenant_id = ?').get(ctx.tenantId);
+        const seq = (row ? num(row, 'last_seq') : 0) + 1;
+        this.db
+          .prepare('INSERT INTO audit_seq (tenant_id, last_seq) VALUES (?, ?) ON CONFLICT (tenant_id) DO UPDATE SET last_seq = excluded.last_seq')
+          .run(ctx.tenantId, seq);
+        this.db
+          .prepare(
+            `INSERT INTO audit_log (tenant_id, seq, actor, action, target, details, correlation_id, at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(ctx.tenantId, seq, e.actor, e.action, e.target, e.details, e.correlationId ?? null, e.at);
+        return { ...e, seq };
+      }),
+    );
+  }
+
+  listAudit(ctx: TenantContext): Promise<AuditEntry[]> {
+    const rows = this.db.prepare('SELECT * FROM audit_log WHERE tenant_id = ? ORDER BY seq').all(ctx.tenantId);
+    return Promise.resolve(rows.map(toAudit));
+  }
+
+  purgeExpired(ctx: TenantContext, c: PurgeCutoffs): Promise<PurgeCounts> {
+    return Promise.resolve(
+      this.tx(() => {
+        const t = this.db.prepare('DELETE FROM transcript_turns WHERE tenant_id = ? AND at < ?').run(ctx.tenantId, c.transcriptsBefore);
+        const s = this.db.prepare('DELETE FROM session_summaries WHERE tenant_id = ? AND at < ?').run(ctx.tenantId, c.transcriptsBefore);
+        const a = this.db.prepare('DELETE FROM audit_log WHERE tenant_id = ? AND at < ?').run(ctx.tenantId, c.auditBefore);
+        return { transcriptTurns: Number(t.changes), summaries: Number(s.changes), auditEntries: Number(a.changes) };
+      }),
+    );
+  }
+
+  deleteTrainee(ctx: TenantContext, traineeId: string): Promise<TraineeDeletionCounts> {
+    return Promise.resolve(
+      this.tx(() => {
+        const sub = 'SELECT id FROM sessions WHERE tenant_id = ? AND trainee_id = ?';
+        const count = (table: string) => {
+          const row = this.db
+            .prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE tenant_id = ? AND session_id IN (${sub})`)
+            .get(ctx.tenantId, ctx.tenantId, traineeId);
+          return row ? num(row, 'n') : 0;
+        };
+        const counts = { transcriptTurns: count('transcript_turns'), consents: count('consents') };
+        for (const table of ['transcript_turns', 'consents', 'session_summaries', 'scenario_events', 'lifecycle_events']) {
+          this.db.prepare(`DELETE FROM ${table} WHERE tenant_id = ? AND session_id IN (${sub})`).run(ctx.tenantId, ctx.tenantId, traineeId);
+        }
+        const sessions = this.db.prepare('DELETE FROM sessions WHERE tenant_id = ? AND trainee_id = ?').run(ctx.tenantId, traineeId);
+        this.db.prepare('DELETE FROM trainees WHERE tenant_id = ? AND id = ?').run(ctx.tenantId, traineeId);
+        return { sessions: Number(sessions.changes), ...counts };
+      }),
     );
   }
 

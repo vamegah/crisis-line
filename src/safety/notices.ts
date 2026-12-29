@@ -8,6 +8,26 @@ export const TRAINING_NOTICE =
   'If you have a real emergency, hang up now and call your local emergency number. ' +
   'You can say stop simulation at any time to end the exercise.';
 
+/**
+ * Transcript consent question (R2.5, decision 0001 Q5). No audio is recorded in any case.
+ * Spoken right after the training notice, before any character speaks.
+ */
+export const CONSENT_QUESTION =
+  'To score your call, CrisisLine can save a text transcript with personal details removed. No audio is recorded. ' +
+  'To allow this, press 1 or say I agree. To continue without saving anything, press 2 or say no.';
+
+export const CONSENT_GRANTED_MESSAGE = 'Thank you. The transcript will be saved. The simulation starts now. Go ahead.';
+export const CONSENT_DECLINED_MESSAGE =
+  'Understood. Nothing you say will be saved and there will be no scorecard. The simulation starts now. Go ahead.';
+export const CONSENT_REPEAT_MESSAGE =
+  'Sorry, I did not get that. Press 1 or say I agree to save a transcript. Press 2 or say no to continue without saving.';
+/** After a second unclear answer the call continues without saving. */
+export const CONSENT_NO_ANSWER_MESSAGE =
+  'I will take that as a no. Nothing will be saved and there will be no scorecard. The simulation starts now. Go ahead.';
+
+/** Welcome greeting for a new call: the training notice, then the consent question. */
+export const OPENING_GREETING = `${TRAINING_NOTICE} ${CONSENT_QUESTION}`;
+
 /** Spoken when the caller uses a stop phrase (R2.2). */
 export const STOP_MESSAGE =
   'Okay. Ending the simulation now. Thank you for practicing with CrisisLine. Goodbye.';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, loadConfig } from '../../src/config/env.js';
+import { ConfigError, loadConfig, secretValues } from '../../src/config/env.js';
 import { TEST_AUTH_TOKEN, TEST_BASE_URL } from '../helpers.js';
 
 const base = { PUBLIC_BASE_URL: TEST_BASE_URL, TWILIO_AUTH_TOKEN: TEST_AUTH_TOKEN };
@@ -78,5 +78,27 @@ describe('loadConfig (P1.2, AC1.5, AC1.9)', () => {
 
   it('requires a provider when a voice is set', () => {
     expect(issuesOf({ ...base, TTS_VOICE: 'some-voice' })[0]).toMatch(/TTS_VOICE requires TTS_PROVIDER/);
+  });
+});
+
+describe('privacy and retention settings (P5.6, P5.7)', () => {
+  it('defaults to 30 and 90 days, an hourly purge, and no trainee linking', () => {
+    const c = loadConfig(base);
+    expect(c.retention).toEqual({ transcriptDays: 30, auditDays: 90 });
+    expect(c.purgeIntervalMs).toBe(3_600_000);
+    expect(c.traineeKeySecret).toBeUndefined();
+  });
+
+  it('rejects a short trainee key secret and out-of-range retention, without echoing values', () => {
+    const issues = issuesOf({ ...base, TRAINEE_KEY_SECRET: 'short-secret', TRANSCRIPT_RETENTION_DAYS: '0', AUDIT_RETENTION_DAYS: '99999' });
+    expect(issues.some((i) => i.startsWith('TRAINEE_KEY_SECRET'))).toBe(true);
+    expect(issues.some((i) => i.startsWith('TRANSCRIPT_RETENTION_DAYS'))).toBe(true);
+    expect(issues.some((i) => i.startsWith('AUDIT_RETENTION_DAYS'))).toBe(true);
+    expect(issues.join(' ')).not.toContain('short-secret');
+  });
+
+  it('treats the trainee key secret as a log secret', () => {
+    const secret = 'z'.repeat(40);
+    expect(secretValues(loadConfig({ ...base, TRAINEE_KEY_SECRET: secret }))).toContain(secret);
   });
 });

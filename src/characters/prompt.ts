@@ -74,6 +74,8 @@ export function buildDialogueInput(
   state: ScenarioState,
   history: readonly HistoryTurn[],
   utterance: string,
+  /** Deterministic summary of turns no longer in `history` (long sessions, P5.3). */
+  summary?: string,
 ): DialogueInput {
   let split = 0;
   history.forEach((t, i) => {
@@ -83,6 +85,9 @@ export function buildDialogueInput(
   const current = history.slice(split);
 
   let system = buildSystemPrompt(def, persona, state);
+  if (summary !== undefined) {
+    system += `\n\nSUMMARY OF THE CALL SO FAR (older turns are no longer shown):\n${summary}`;
+  }
   if (earlier.length > 0) {
     const names = new Map(def.characters.map((c) => [c.id, c.name]));
     const lines = earlier.map((t) =>

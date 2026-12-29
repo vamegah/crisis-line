@@ -1,6 +1,8 @@
 import type { Logger } from 'pino';
 import { assessUtterance } from '../safety/detect.js';
-import { EMERGENCY_MESSAGE, STOP_MESSAGE } from '../safety/notices.js';
+import { classifyConsentDigit, classifyConsentSpeech, type ConsentAnswer } from '../consent/consent.js';
+import type { ConsentService } from '../consent/service.js';
+import { CONSENT_DECLINED_MESSAGE, EMERGENCY_MESSAGE, STOP_MESSAGE } from '../safety/notices.js';
 import type { SessionRecord, TenantContext } from '../store/types.js';
 import { parseInbound, serializeOutbound, type OutboundMessage, type PromptMessage } from '../voice/messages.js';
 import type { HandoffController } from '../handoffs/controller.js';
@@ -30,6 +32,11 @@ export interface RelayConnectionDeps {
   handoffs: HandoffController;
   /** Delay between the bridge line and the Relay `end` that starts a handoff. */
   handoffEndDelayMs: number;
+  /**
+   * Asks for transcript consent before the first character turn. When absent no question is
+   * asked, the session stays `pending`, and TranscriptService saves nothing.
+   */
+  consent?: ConsentService;
 }
 
 /** Handles one Conversation Relay WebSocket connection. */
@@ -41,6 +48,8 @@ export class RelayConnection {
   /** Set once the fiction is over; later caller speech hears this again. */
   private stoppedMessage: string | undefined;
   private handoffStarted = false;
+  /** True until the caller answers the transcript consent question (AC2.5). */
+  private consentPending = false;
   private pendingHandoffId: string | undefined;
   private endTimer: unknown;
   private silenceTimer: unknown;
@@ -84,8 +93,11 @@ export class RelayConnection {
         this.log.info({ durationUntilInterruptMs: msg.durationUntilInterruptMs }, 'caller interrupted playback');
         return;
       case 'dtmf':
-        // Digits may later carry a trainee PIN; log only that one arrived.
+        // Never log the digit: digits may later carry a trainee PIN.
         this.log.info('dtmf digit received');
+        if (this.consentPending && this.stoppedMessage === undefined && !this.endRequested) {
+          await this.onConsentAnswer(this.session, 'dtmf', classifyConsentDigit(msg.digit));
+        }
         return;
       case 'info':
         this.log.debug({ name: msg.name }, 'relay info message');
@@ -117,6 +129,7 @@ export class RelayConnection {
       this.log.warn('setup correlationId parameter does not match the session');
     }
     if (result.handoffConnected === true) this.deps.handoffs.connected(session.id);
+    this.consentPending = this.deps.consent !== undefined && session.consentStatus === 'pending';
     this.log.info(
       { resumed: result.resumed, duplicate: result.duplicate, connectionCount: session.connectionCount },
       'relay connection attached',
@@ -150,6 +163,11 @@ export class RelayConnection {
       this.log.info({ matched: safety.matched }, 'stop phrase: ending simulation');
       await this.deps.sessions.stop(this.deps.tenant, session.id, 'STOPPED_BY_TRAINEE', 'stop_phrase');
       this.finish(STOP_MESSAGE, 'stop_phrase');
+      return;
+    }
+    if (this.consentPending) {
+      // The first answer after the greeting is the consent answer, not a scenario turn.
+      await this.onConsentAnswer(session, 'voice', classifyConsentSpeech(msg.voicePrompt));
       return;
     }
 
@@ -202,6 +220,22 @@ export class RelayConnection {
       this.deps.handoffs.armTimeout(this.deps.tenant, session.id, handoff.handoffId);
       this.log.info({ handoffId: handoff.handoffId }, 'relay session ended for handoff');
     }, this.deps.handoffEndDelayMs);
+  }
+
+  private async onConsentAnswer(session: SessionRecord, method: 'dtmf' | 'voice', answer: ConsentAnswer): Promise<void> {
+    const consent = this.deps.consent;
+    if (!consent) return;
+    try {
+      const r = await consent.respond(this.deps.tenant, session.id, { method, answer });
+      if (r.status !== 'pending') this.consentPending = false;
+      if (r.message !== undefined) this.send({ type: 'text', token: r.message, last: true });
+    } catch (err) {
+      // Consent could not be stored, so the session stays `pending` and nothing is saved.
+      this.log.error({ err }, 'consent could not be recorded; continuing without saving');
+      this.consentPending = false;
+      this.send({ type: 'text', token: CONSENT_DECLINED_MESSAGE, last: true });
+    }
+    if (!this.consentPending) this.armSilence();
   }
 
   /** Speaks a final message, then ends the Relay session after a delay. */

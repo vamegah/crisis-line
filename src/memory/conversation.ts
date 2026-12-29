@@ -1,12 +1,14 @@
 import type { HistoryTurn } from '../characters/prompt.js';
 
 /**
- * Short-term conversation history, held in process memory only (decision Q5: no transcript is
- * persisted before consent capture, which arrives in Phase 5). Bounded per session and
- * cleared when the session ends. Survives a WebSocket reconnect within the same process.
+ * Short-term conversation history for prompts, held in process memory. Bounded per session and
+ * cleared when the session ends. Survives a WebSocket reconnect within the same process; after
+ * a restart it is reloaded from the consented transcript (P5.2). Never shared across sessions
+ * (AC7.6).
  */
 export class ConversationMemory {
   private readonly bySession = new Map<string, HistoryTurn[]>();
+  private readonly droppedBySession = new Map<string, number>();
 
   constructor(private readonly maxTurns = 20) {}
 
@@ -14,11 +16,30 @@ export class ConversationMemory {
     return this.bySession.get(sessionId) ?? [];
   }
 
+  has(sessionId: string): boolean {
+    return this.bySession.has(sessionId);
+  }
+
+  /** Turns that fell out of memory because the session is long. */
+  dropped(sessionId: string): number {
+    return this.droppedBySession.get(sessionId) ?? 0;
+  }
+
   append(sessionId: string, turn: HistoryTurn): void {
     const list = this.bySession.get(sessionId) ?? [];
     list.push(turn);
-    while (list.length > this.maxTurns) list.shift();
+    while (list.length > this.maxTurns) {
+      list.shift();
+      this.droppedBySession.set(sessionId, this.dropped(sessionId) + 1);
+    }
     this.bySession.set(sessionId, list);
+  }
+
+  /** Replaces the history, keeping the most recent turns (used to resume after a restart). */
+  load(sessionId: string, turns: readonly HistoryTurn[]): void {
+    const kept = turns.slice(-this.maxTurns);
+    this.bySession.set(sessionId, [...kept]);
+    this.droppedBySession.set(sessionId, turns.length - kept.length);
   }
 
   lastNpcLine(sessionId: string): string | undefined {
@@ -40,6 +61,7 @@ export class ConversationMemory {
 
   clear(sessionId: string): void {
     this.bySession.delete(sessionId);
+    this.droppedBySession.delete(sessionId);
   }
 
   size(): number {

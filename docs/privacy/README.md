@@ -1,0 +1,66 @@
+# Privacy: consent, what is stored, retention, deletion, redaction
+
+Decisions: `docs/decisions/0001-baseline-decisions.md` (Q5) and `docs/decisions/0004-phase-5-privacy-choices.md`. This document describes behavior. It is not a claim of legal compliance.
+
+## Consent (AC2.5)
+
+After the training notice, the welcome greeting asks:
+
+> To score your call, CrisisLine can save a text transcript with personal details removed. No audio is recorded. To allow this, press 1 or say I agree. To continue without saving anything, press 2 or say no.
+
+- The caller's first answer is the consent answer. It is not a scenario turn and is never sent to the model.
+- Stop phrases and emergency phrases still work during the question.
+- An unclear answer gets one repeat. A second unclear answer counts as "no".
+- The decision is written to `consents` and `audit_log` (ids and method only) and sets the session's `consent_status`.
+- After a reconnect or a handoff the question is not asked again.
+
+## What is stored
+
+| Data | Without consent | With consent | Retention |
+|---|---|---|---|
+| Raw audio | never | never | n/a |
+| Transcript turns (redacted) | not stored | `transcript_turns` | `TRANSCRIPT_RETENTION_DAYS` (30) |
+| Session summary (engine state only, long calls) | not stored | `session_summaries` | `TRANSCRIPT_RETENTION_DAYS` (30) |
+| Session record, lifecycle events, scenario events (no speech) | stored | stored | no purge yet (see limits) |
+| Consent records | stored | stored | deleted with the trainee |
+| Audit log | stored | stored | `AUDIT_RETENTION_DAYS` (90) |
+| Trainee (random id plus caller key) | stored when `TRAINEE_KEY_SECRET` is set | same | deleted with the trainee |
+
+Caller speech is never written to logs. The caller number is used once per call to compute the caller key and is never stored or logged.
+
+## Retention purge (AC7.4)
+
+`RetentionService.purge` deletes transcript turns and summaries older than the transcript period, and audit entries older than the audit period, for one tenant. It then writes a `retention.purge` audit entry with counts. The server runs it at startup and every `PURGE_INTERVAL_MS` (0 disables it).
+
+## Trainee deletion (AC7.5)
+
+`RetentionService.deleteTrainee(tenant, traineeId, actor)` deletes the trainee row, all their sessions, and every lifecycle event, scenario event, transcript turn, summary and consent record of those sessions. It writes a `trainee.deleted` audit entry with the trainee id and counts only. It refuses while any of the trainee's sessions is still live. There is no HTTP route yet; it arrives with RBAC in Phase 7.
+
+## Audit log
+
+`audit_log` is append-only by application convention: the code never updates it and deletes only through the retention purge. SQLite does not enforce this, so the log is not immutable (AC7.7). Entries hold actor, action, target ids, JSON details with ids and counts, and a correlation ID where one exists.
+
+## Redaction (AC7.8)
+
+`src/privacy/redact.ts` runs on every transcript line, trainee and character, before it is stored.
+
+| Pattern | Replaced with | Example |
+|---|---|---|
+| Email address | `[email]` | `jordan@example.test` |
+| Phone-like number: 7 or more digits, optionally split by spaces, dots, dashes or brackets | `[phone]` | `+1 (206) 555-0142` |
+| Remaining runs of 4 or more digits | `[number]` | `99231` |
+| Name after "my name is", "my name's", "call me" | `[name]` | `my name is jordan` |
+| Capitalized name after "I am", "I'm", "this is" | `[name]` | `I'm Jordan` |
+
+Known limits:
+
+- Numbers spoken as words ("five five five, zero one four two") are not caught.
+- Names without an introduction phrase ("Jordan here", "ask Priya") are not caught.
+- Street addresses, company names, account names and dates are not caught.
+- Speech recognition errors can split or merge words so a pattern no longer matches.
+- Over-redaction: long numbers without separators (for example `$2000000`) become `[phone]`; character names after "this is" become `[name]`. Amounts written with commas (`$2,000,000`) are kept.
+- Redaction applies to stored text only. The model still receives the caller's words during the call (decision 0003 data flow).
+
+## Isolation (AC7.3, AC7.6)
+
+Every query filters by `tenant_id`, taken from server configuration. Tests cover 2 tenants, 2 trainees and 2 sessions on both the in-memory and SQLite stores. Conversation memory is keyed by session and is reloaded only from the same session's transcript; there is no cross-session memory.

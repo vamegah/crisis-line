@@ -69,6 +69,12 @@ From the `<ConversationRelay>` TwiML reference, "Result of TwiML execution" (acc
 
 UNVERIFIED: the HTTP method (the examples are shown as JSON; standard TwiML callbacks are form-encoded POSTs), and that the callback carries `X-Twilio-Signature`. CrisisLine treats it like the voice webhook (form POST, signature required) until the live test confirms.
 
+### DTMF for consent (Phase 5)
+
+From the `<ConversationRelay>` TwiML reference, attribute table (accessed 2026-12-29): `dtmfDetection` "Specifies whether the system sends Dual-tone multi-frequency (DTMF) keypresses over the WebSocket. Set to `true` to turn on DTMF events." The resulting message is `{"type":"dtmf","digit":"1"}` (Messages from Twilio, above). CrisisLine always sets `dtmfDetection="true"` so the caller can press 1 or 2 to answer the consent question.
+
+UNVERIFIED until a live call: whether a key pressed while the non-interruptible welcome greeting is still playing is delivered or dropped. If it is dropped, the caller can press again or answer by voice.
+
 ### Caveats
 
 - A mid-session voice switch for character handoff is UNVERIFIED (open question Q4).

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { EMERGENCY_MESSAGE, STOP_MESSAGE } from '../../src/safety/notices.js';
-import { RelayConnection, type RelayTransport } from '../../src/simulation/relay-connection.js';
+import {
+  CONSENT_GRANTED_MESSAGE,
+  CONSENT_NO_ANSWER_MESSAGE,
+  CONSENT_REPEAT_MESSAGE,
+  EMERGENCY_MESSAGE,
+  STOP_MESSAGE,
+} from '../../src/safety/notices.js';
+import { RelayConnection, type RelayConnectionDeps, type RelayTransport } from '../../src/simulation/relay-connection.js';
 import { makeStack, persona, testCallSid, waitFor } from '../helpers.js';
 
 const T = { tenantId: 'tenant-a' };
@@ -16,11 +22,11 @@ class FakeTransport implements RelayTransport {
   }
 }
 
-async function setup(opts: { silenceTimeoutMs?: number; silenceMaxPrompts?: number } = {}) {
-  const { repo, sink, logger, timers, sessions, scenarios, model, memory, handoffs, dialogue } = makeStack();
+async function setup(opts: { silenceTimeoutMs?: number; silenceMaxPrompts?: number; consent?: boolean } = {}) {
+  const { repo, sink, logger, timers, sessions, scenarios, model, memory, handoffs, dialogue, consent } = makeStack();
   const session = await sessions.registerCall(T, testCallSid(1));
   const transport = new FakeTransport();
-  const conn = new RelayConnection({
+  const deps: RelayConnectionDeps = {
     tenant: T,
     sessions,
     dialogue,
@@ -33,7 +39,9 @@ async function setup(opts: { silenceTimeoutMs?: number; silenceMaxPrompts?: numb
     silenceMaxPrompts: opts.silenceMaxPrompts ?? 2,
     handoffs,
     handoffEndDelayMs: 4000,
-  });
+    ...(opts.consent === true ? { consent } : {}),
+  };
+  const conn = new RelayConnection(deps);
   const setupMsg = JSON.stringify({
     type: 'setup',
     sessionId: 'VX1',
@@ -42,7 +50,7 @@ async function setup(opts: { silenceTimeoutMs?: number; silenceMaxPrompts?: numb
   });
   const prompt = (voicePrompt: string) => JSON.stringify({ type: 'prompt', voicePrompt, last: true });
   const settle = () => new Promise((r) => setTimeout(r, 0));
-  return { repo, sink, sessions, scenarios, session, transport, conn, setupMsg, timers, model, memory, prompt, settle, handoffs };
+  return { repo, sink, sessions, scenarios, session, transport, conn, setupMsg, timers, model, memory, prompt, settle, handoffs, deps };
 }
 
 describe('RelayConnection (P1.9, P3.6, AC1.3, AC1.6)', () => {
@@ -298,5 +306,64 @@ describe('character handoff over the relay (P4.2, P4.3, AC6.1, AC6.4)', () => {
     await waitFor(async () => (await s.repo.findById(T, s.session.id))?.status === 'ENDED');
     const ended = await s.repo.findById(T, s.session.id);
     expect(ended?.endReason).toBe('handoff_timeout');
+  });
+});
+
+describe('transcript consent gate (P5.4, AC2.5)', () => {
+  const dtmf = (digit: string) => JSON.stringify({ type: 'dtmf', digit });
+
+  it('treats the first answer as consent, not as a scenario turn', async () => {
+    const s = await setup({ consent: true });
+    await s.conn.handleRaw(s.setupMsg);
+    await s.conn.handleRaw(dtmf('1'));
+    expect(s.transport.sent).toEqual([{ type: 'text', token: CONSENT_GRANTED_MESSAGE, last: true }]);
+    expect(s.model.inputs).toHaveLength(0);
+    expect((await s.scenarios.load(T, s.session)).state.traineeTurns).toBe(0);
+    expect((await s.repo.findById(T, s.session.id))?.consentStatus).toBe('granted');
+
+    s.model.reply({ speech: 'Talk.' });
+    await s.conn.handleRaw(s.prompt('Hello.'));
+    expect(s.transport.sent.at(-1)?.token).toBe('Talk.');
+    expect(await s.repo.listTranscript(T, s.session.id)).toHaveLength(2);
+  });
+
+  it('asks again once, then continues without saving', async () => {
+    const s = await setup({ consent: true });
+    await s.conn.handleRaw(s.setupMsg);
+    await s.conn.handleRaw(s.prompt('What is this?'));
+    await s.conn.handleRaw(dtmf('9'));
+    expect(s.transport.sent.map((m) => m.token)).toEqual([CONSENT_REPEAT_MESSAGE, CONSENT_NO_ANSWER_MESSAGE]);
+    expect(await s.repo.listConsents(T, s.session.id)).toEqual([expect.objectContaining({ outcome: 'declined', method: 'none' })]);
+    await s.conn.handleRaw(s.prompt('Hello.'));
+    expect(s.model.inputs).toHaveLength(1);
+    expect(await s.repo.listTranscript(T, s.session.id)).toEqual([]);
+  });
+
+  it('safety checks still run before the consent answer', async () => {
+    const s = await setup({ consent: true });
+    await s.conn.handleRaw(s.setupMsg);
+    await s.conn.handleRaw(s.prompt('this is a real emergency'));
+    expect(s.transport.sent[0]?.token).toBe(EMERGENCY_MESSAGE);
+    expect((await s.repo.findById(T, s.session.id))?.consentStatus).toBe('pending');
+  });
+
+  it('does not ask again on a reconnect once consent is decided', async () => {
+    const s = await setup({ consent: true });
+    await s.conn.handleRaw(s.setupMsg);
+    await s.conn.handleRaw(s.prompt('I agree'));
+    await s.conn.onClose(1006);
+    const again = new RelayConnection({ ...s.deps, transport: s.transport });
+    await again.handleRaw(JSON.stringify({ type: 'setup', sessionId: 'VX2', callSid: testCallSid(1), connectionType: 'reconnect' }));
+    s.model.reply({ speech: 'Back again.' });
+    await again.handleRaw(s.prompt('Hello?'));
+    expect(s.transport.sent.at(-1)?.token).toBe('Back again.');
+  });
+
+  it('without a consent service nothing is asked and nothing is saved', async () => {
+    const s = await setup();
+    await s.conn.handleRaw(s.setupMsg);
+    await s.conn.handleRaw(s.prompt('Hello.'));
+    expect(s.model.inputs).toHaveLength(1);
+    expect(await s.repo.listTranscript(T, s.session.id)).toEqual([]);
   });
 });

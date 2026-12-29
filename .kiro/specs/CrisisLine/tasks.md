@@ -78,15 +78,15 @@ Dep: Phase 3 approved.
 
 Dep: Phase 4 approved. Q5 answered.
 
-- [ ] **P5.1** Persist turns, state, disclosed facts. Req: R7.1. Dep: P2.7.
-- [ ] **P5.2** Resume from event log. Req: R7.2. Dep: P5.1.
-- [ ] **P5.3** Session summaries for long sessions. Req: R7.1. Dep: P5.1.
-- [ ] **P5.4** Consent capture and gate [Q5]. Req: R2.5. Dep: P5.1. Security: High.
-- [ ] **P5.5** Redaction in the write path, with documented limits. Req: R7.8. Security: High.
-- [ ] **P5.6** Retention settings, purge job, audit entries, fake-clock tests. Req: R7.4. Security: High.
-- [ ] **P5.7** Trainee deletion. Req: R7.5. Security: High.
-- [ ] **P5.8** Isolation tests across tenants, trainees, sessions. Req: R7.3, R7.6. Security: High.
-- [ ] **P5.G** Phase gate. STOP.
+- [x] **P5.1** Persist turns, state, disclosed facts. Req: R7.1. Dep: P2.7.
+- [x] **P5.2** Resume from event log. Req: R7.2. Dep: P5.1.
+- [x] **P5.3** Session summaries for long sessions. Req: R7.1. Dep: P5.1.
+- [x] **P5.4** Consent capture and gate [Q5]. Req: R2.5. Dep: P5.1. Security: High.
+- [x] **P5.5** Redaction in the write path, with documented limits. Req: R7.8. Security: High.
+- [x] **P5.6** Retention settings, purge job, audit entries, fake-clock tests. Req: R7.4. Security: High.
+- [x] **P5.7** Trainee deletion. Req: R7.5. Security: High. Service method only; HTTP route with RBAC in Phase 7.
+- [x] **P5.8** Isolation tests across tenants, trainees, sessions. Req: R7.3, R7.6. Security: High.
+- [x] **P5.G** Phase gate. STOP. Passed 2026-12-29 on offline evidence (docs/implementation/phase-reports/phase-5.md).
 
 ## Phase 6 — Scoring (R8)
 
