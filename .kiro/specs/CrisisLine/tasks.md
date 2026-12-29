@@ -52,16 +52,16 @@ Dep: Phase 1 approved.
 
 Dep: Phase 2 approved. LIVE parts need Q2 and an LLM key.
 
-- [ ] **P3.1** Persona schema and two persona sheets. Req: R5.1, R5.7. Dep: P2.1.
-- [ ] **P3.2** Prompt builder with snapshot tests. Req: R5.2. Dep: P3.1, P2.3. Security: High (no hidden facts in prompt).
-- [ ] **P3.3** `DialogueModel` interface and `FakeDialogueModel`. Req: R5.3. Dep: P3.1.
-- [ ] **P3.4** Output schema and validator, including disclosure check and repeat guard. Req: R4.3, R5.3, R5.6. Dep: P3.3, P2.3. Security: High.
-- [ ] **P3.5** Fallback and recovery lines, model error handling. Req: R5.4. Dep: P3.4.
-- [ ] **P3.6** Turn pipeline wiring, session mutex, interruption truncation. Req: R5.5, R10.4. Dep: P3.4, P1.9.
-- [ ] **P3.7** Silence and low-confidence handling, repeat or slow-down requests. Req: R5.9, R5.10. Dep: P3.6.
-- [ ] **P3.8** Behavior tests: out-of-knowledge, repeat question, topic change, contradiction challenge, persona distinctness. Req: R5.7, R5.8. Dep: P3.6.
-- [ ] **P3.9** Real model adapter [Q2]. LIVE tests only. Dep: Q2, P3.4. Security: High (key handling, data sent to provider).
-- [ ] **P3.G** Phase gate. STOP.
+- [x] **P3.1** Persona schema and two persona sheets. Req: R5.1, R5.7. Dep: P2.1.
+- [x] **P3.2** Prompt builder with snapshot tests. Req: R5.2. Dep: P3.1, P2.3. Security: High (no hidden facts in prompt).
+- [x] **P3.3** `DialogueModel` interface and `FakeDialogueModel`. Req: R5.3. Dep: P3.1.
+- [x] **P3.4** Output schema and validator, including disclosure check and repeat guard. Req: R4.3, R5.3, R5.6. Dep: P3.3, P2.3. Security: High.
+- [x] **P3.5** Fallback and recovery lines, model error handling. Req: R5.4. Dep: P3.4.
+- [x] **P3.6** Turn pipeline wiring, session mutex, interruption truncation. Req: R5.5, R10.4. Dep: P3.4, P1.9.
+- [x] **P3.7** Silence and low-confidence handling, repeat or slow-down requests. Req: R5.9, R5.10. Dep: P3.6.
+- [x] **P3.8** Behavior tests: out-of-knowledge, repeat question, topic change, contradiction challenge, persona distinctness. Req: R5.7, R5.8. Dep: P3.6.
+- [ ] **P3.9** Real model adapter [Q2]. LIVE tests only. DEFERRED: needs provider choice and key. Dep: Q2, P3.4. Security: High (key handling, data sent to provider).
+- [x] **P3.G** Phase gate. STOP. Passed 2026-12-29 on offline evidence with a fake model (docs/implementation/phase-reports/phase-3.md). P3.9 deferred.
 
 ## Phase 4 — Handoffs (R6)
 

@@ -1,0 +1,33 @@
+# Characters (NPC personas)
+
+All characters are fictional. Persona sheets live in `characters/<character-id>.json` and are validated at startup (`src/characters/persona.ts`). Every scenario character must have exactly one persona, and every persona must belong to a scenario character.
+
+| Character | Role | Style |
+|---|---|---|
+| Mara Voss | Gray Tide negotiator, opens the call | Calm, clipped, cold when pushed. Warms when heard. |
+| Dale Pruitt | Gray Tide crew lead, handoff target (Phase 4) | Blunt, loud, impatient. Talks in deals. |
+
+## What a persona controls
+
+Speaking style, traits, motivations, concerns, goals, emotional presentation, communication preferences, dialogue constraints, and fixed lines for fallback, clarification, silence and endings. Optional voice settings (`ttsProvider`, `voice`, `language`) are empty until voices are checked against Twilio's list.
+
+## What a persona does not control
+
+What the character knows. Knowledge comes from the scenario's facts (`knownBy`) and the engine's disclosure rules. The prompt lists only facts the active character may state right now.
+
+## How a turn works
+
+1. Safety check (stop phrase or emergency) runs first. No model call.
+2. Unintelligible speech gets a clarification line. "Repeat that" or "slow down" repeats the last line. No model call, no state change.
+3. The prompt is built from the persona, the scenario state, the authorized facts and the recent turns (`src/characters/prompt.ts`).
+4. The model reply is validated (`src/characters/output.ts`): JSON shape, length, unauthorized facts (declared or caught by leak phrases), content policy, exact repeats.
+5. Observations become scenario signals only if the signal is in the scenario vocabulary and the quote is really in what the caller said.
+6. Disclosures and transition requests are passed to the engine, which accepts or rejects them.
+7. If anything fails, the caller hears a persona fallback line. After `MODEL_MAX_CONSECUTIVE_FAILURES` failures in a row, the call ends with a plain technical message.
+
+## Current limits
+
+- No real model provider is connected (open question Q2). The server runs with an offline stand-in that gives fixed holding lines and does not understand the caller. Tests use a scripted fake.
+- Persona consistency and dialogue quality depend on the real model and cannot be verified until one is connected.
+- Leak phrases are a deterministic backstop and can reject a harmless line (for example "No extension." from Mara). The caller then hears a fallback line.
+- Conversation history is kept in memory only, at most 20 turns, and is lost on restart.

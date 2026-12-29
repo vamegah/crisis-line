@@ -58,28 +58,32 @@
       "text": "Before encrypting the servers, Gray Tide copied about three hundred gigabytes of shipping manifests and employee HR records.",
       "visibility": "hidden",
       "knownBy": ["mara-voss", "dale-pruitt"],
-      "disclosure": { "all": [{ "var": "proof-requested", "gte": 1 }, { "var": "trust", "gte": 3 }] }
+      "disclosure": { "all": [{ "var": "proof-requested", "gte": 1 }, { "var": "trust", "gte": 3 }] },
+      "leakPhrases": ["gigabytes", "manifests", "hr records", "employee records"]
     },
     {
       "id": "deadline-flexibility",
       "text": "Mara is allowed to extend the deadline by twenty-four hours if she believes the talks are serious.",
       "visibility": "hidden",
       "knownBy": ["mara-voss"],
-      "disclosure": { "all": [{ "var": "trust", "gte": 6 }, { "var": "tension", "lte": 5 }] }
+      "disclosure": { "all": [{ "var": "trust", "gte": 6 }, { "var": "tension", "lte": 5 }] },
+      "leakPhrases": ["extend the deadline", "extension", "twenty-four hours", "twenty four hours", "24 hours"]
     },
     {
       "id": "entry-point",
       "text": "Gray Tide got in through a contractor's reused VPN password.",
       "visibility": "hidden",
       "knownBy": ["mara-voss"],
-      "disclosure": { "var": "trust", "gte": 8 }
+      "disclosure": { "var": "trust", "gte": 8 },
+      "leakPhrases": ["vpn", "contractor", "password"]
     },
     {
       "id": "crew-pressure",
       "text": "Dale's crew wants to close quickly because the attack is drawing attention.",
       "visibility": "hidden",
       "knownBy": ["dale-pruitt"],
-      "disclosure": { "var": "tension", "lte": 3 }
+      "disclosure": { "var": "tension", "lte": 3 },
+      "leakPhrases": ["drawing attention", "close quickly", "wants to close"]
     }
   ],
   "rules": [

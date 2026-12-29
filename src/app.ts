@@ -5,8 +5,11 @@ import Fastify, { type FastifyInstance, type RawServerDefault } from 'fastify';
 import type { Logger } from 'pino';
 import type { AppConfig } from './config/env.js';
 import { createTwilioSignatureValidator, type SignatureValidator } from './adapters/twilio/signature.js';
+import type { DialogueModel } from './characters/dialogue-types.js';
+import type { PersonaRegistry } from './characters/persona.js';
+import { ConversationMemory } from './memory/conversation.js';
 import type { ScenarioRegistry } from './scenarios/registry.js';
-import { placeholderResponder, type TurnResponder } from './simulation/relay-connection.js';
+import { DialogueService } from './simulation/dialogue-service.js';
 import { ScenarioService } from './simulation/scenario-service.js';
 import { SessionService, type Clock, type Timers } from './simulation/session-service.js';
 import type { Store, TenantContext } from './store/types.js';
@@ -23,17 +26,20 @@ export interface AppDeps {
   logger: Logger;
   store: Store;
   registry: ScenarioRegistry;
+  personas: PersonaRegistry;
+  model: DialogueModel;
   clock?: Clock;
   timers?: Timers;
   newId?: () => string;
   validator?: SignatureValidator;
-  responder?: TurnResponder;
 }
 
 export interface BuiltApp {
   app: FastifyInstance;
   sessions: SessionService;
   scenarios: ScenarioService;
+  dialogue: DialogueService;
+  memory: ConversationMemory;
 }
 
 export class MissingDefaultScenarioError extends Error {
@@ -45,9 +51,8 @@ export class MissingDefaultScenarioError extends Error {
 
 export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   const { config } = deps;
-  if (!deps.registry.get(config.defaultScenario.id, config.defaultScenario.version)) {
-    throw new MissingDefaultScenarioError(config.defaultScenario.id, config.defaultScenario.version);
-  }
+  const defaultDef = deps.registry.get(config.defaultScenario.id, config.defaultScenario.version);
+  if (!defaultDef) throw new MissingDefaultScenarioError(config.defaultScenario.id, config.defaultScenario.version);
   const clock = deps.clock ?? { now: () => new Date() };
   const timers: Timers = deps.timers ?? {
     setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -82,6 +87,16 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     defaultScenario: config.defaultScenario,
   });
   const scenarios = new ScenarioService({ registry: deps.registry, events: deps.store, clock, logger: deps.logger });
+  const memory = new ConversationMemory();
+  const dialogue = new DialogueService({
+    scenarios,
+    personas: deps.personas,
+    model: deps.model,
+    memory,
+    logger: deps.logger,
+    modelTimeoutMs: config.modelTimeoutMs,
+    maxConsecutiveFailures: config.modelMaxConsecutiveFailures,
+  });
 
   registerHealthRoutes(app, { repo: deps.store });
   registerVoiceWebhook(app, {
@@ -90,19 +105,26 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     validator,
     sessions,
     rateLimiter: new FixedWindowRateLimiter(config.rateLimitPerMinute, 60_000, clock),
+    openingVoice: (session) => {
+      const def = deps.registry.get(session.scenarioId, session.scenarioVersion);
+      const persona = def ? deps.personas.get(def.id, def.version, def.initialCharacter) : undefined;
+      return persona?.voice ?? {};
+    },
   });
   attachRelayWebSocket(app, {
     wssUrl: websocketUrl(config),
     tenant,
     validator,
     sessions,
-    scenarios,
-    responder: deps.responder ?? placeholderResponder,
+    dialogue,
     logger: deps.logger,
     timers,
     applicationReconnect: config.relay.applicationReconnect,
     safetyEndDelayMs: config.safetyEndDelayMs,
+    silenceTimeoutMs: config.silenceTimeoutMs,
+    silenceMaxPrompts: config.silenceMaxPrompts,
   });
 
-  return { app, sessions, scenarios };
+  deps.logger.info({ model: deps.model.name }, 'dialogue model configured');
+  return { app, sessions, scenarios, dialogue, memory };
 }

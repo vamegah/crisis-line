@@ -4,8 +4,8 @@ import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { websocketSignatureUrls, type SignatureValidator } from '../adapters/twilio/signature.js';
-import { RelayConnection, type TurnResponder } from '../simulation/relay-connection.js';
-import type { ScenarioService } from '../simulation/scenario-service.js';
+import type { DialogueService } from '../simulation/dialogue-service.js';
+import { RelayConnection } from '../simulation/relay-connection.js';
 import type { SessionService, Timers } from '../simulation/session-service.js';
 import type { TenantContext } from '../store/types.js';
 import { RELAY_WS_PATH } from './webhook.js';
@@ -17,12 +17,13 @@ export interface RelayWsDeps {
   tenant: TenantContext;
   validator: SignatureValidator;
   sessions: SessionService;
-  scenarios: ScenarioService;
-  responder: TurnResponder;
+  dialogue: DialogueService;
   logger: Logger;
   timers: Timers;
   applicationReconnect: boolean;
   safetyEndDelayMs: number;
+  silenceTimeoutMs: number;
+  silenceMaxPrompts: number;
 }
 
 function reject(socket: Duplex, status: 403 | 404): void {
@@ -64,12 +65,13 @@ export function attachRelayWebSocket(app: FastifyInstance, deps: RelayWsDeps): W
     const connection = new RelayConnection({
       tenant: deps.tenant,
       sessions: deps.sessions,
-      scenarios: deps.scenarios,
-      responder: deps.responder,
+      dialogue: deps.dialogue,
       logger: deps.logger,
       timers: deps.timers,
       applicationReconnect: deps.applicationReconnect,
       safetyEndDelayMs: deps.safetyEndDelayMs,
+      silenceTimeoutMs: deps.silenceTimeoutMs,
+      silenceMaxPrompts: deps.silenceMaxPrompts,
       transport: {
         send: (data) => {
           ws.send(data);
