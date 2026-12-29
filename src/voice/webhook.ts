@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { AppConfig } from '../config/env.js';
 import type { SignatureValidator } from '../adapters/twilio/signature.js';
 import type { SessionService } from '../simulation/session-service.js';
-import type { TenantContext } from '../store/types.js';
+import type { SessionRecord, TenantContext } from '../store/types.js';
 import { TRAINING_NOTICE } from '../safety/notices.js';
 import { buildConversationRelayTwiml, buildUnavailableTwiml } from './twiml.js';
 import type { FixedWindowRateLimiter } from './rate-limit.js';
@@ -25,12 +25,18 @@ function toStringParams(body: unknown): Record<string, string | string[]> | unde
   return out;
 }
 
+function definedOnly<T extends object>(o: T): Partial<T> {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
+}
+
 export interface VoiceWebhookDeps {
   config: AppConfig;
   tenant: TenantContext;
   validator: SignatureValidator;
   sessions: SessionService;
   rateLimiter: FixedWindowRateLimiter;
+  /** Voice settings of the character who opens the call; empty fields fall back to config. */
+  openingVoice: (session: SessionRecord) => Partial<Pick<AppConfig['relay'], 'ttsProvider' | 'voice' | 'language'>>;
 }
 
 export function registerVoiceWebhook(app: FastifyInstance, deps: VoiceWebhookDeps): void {
@@ -65,7 +71,7 @@ export function registerVoiceWebhook(app: FastifyInstance, deps: VoiceWebhookDep
       const twiml = buildConversationRelayTwiml({
         websocketUrl: websocketUrl(deps.config),
         welcomeGreeting: TRAINING_NOTICE,
-        relay: deps.config.relay,
+        relay: { ...deps.config.relay, ...definedOnly(deps.openingVoice(session)) },
         parameters: { correlationId: session.correlationId },
       });
       return await reply.type('text/xml').send(twiml);

@@ -1,11 +1,66 @@
 import twilio from 'twilio';
 import { loadConfig, type AppConfig } from '../src/config/env.js';
 import { createLogger } from '../src/observability/logger.js';
+import type { DialogueInput, DialogueModel } from '../src/characters/dialogue-types.js';
+import { loadPersonaDirectory, type Persona, type PersonaRegistry } from '../src/characters/persona.js';
 import { loadScenarioDirectory, type ScenarioRegistry } from '../src/scenarios/registry.js';
 import type { ScenarioDefinition } from '../src/scenarios/schema.js';
 import type { Clock, Timers } from '../src/simulation/session-service.js';
 
 export const DEMO_SCENARIO = { id: 'harbor-freight-ransomware', version: '1.0.0' };
+
+let personaCache: PersonaRegistry | undefined;
+export function makePersonas(): PersonaRegistry {
+  personaCache ??= loadPersonaDirectory(makeRegistry());
+  return personaCache;
+}
+
+export function persona(id: string): Persona {
+  const p = makePersonas().get(DEMO_SCENARIO.id, DEMO_SCENARIO.version, id);
+  if (!p) throw new Error(`persona ${id} missing`);
+  return p;
+}
+
+/** Scripted response that never resolves until the call is aborted. */
+export const HANG = { hang: true } as const;
+type Scripted = string | Error | typeof HANG;
+
+/**
+ * Scripted dialogue model for tests. Each call takes the next scripted response; when the
+ * script is empty it returns a numbered valid reply. Every input is recorded.
+ */
+export class FakeDialogueModel implements DialogueModel {
+  readonly name = 'fake';
+  readonly inputs: DialogueInput[] = [];
+  private readonly script: Scripted[] = [];
+  private n = 0;
+
+  enqueue(...items: Scripted[]): this {
+    this.script.push(...items);
+    return this;
+  }
+
+  /** Convenience: enqueue a valid JSON turn. */
+  reply(turn: { speech: string; observations?: { signal: string; quote: string }[]; discloseFacts?: string[]; requestTransition?: { to: string; reason: string } }): this {
+    return this.enqueue(JSON.stringify({ observations: [], discloseFacts: [], ...turn }));
+  }
+
+  generate(input: DialogueInput, signal: AbortSignal): Promise<string> {
+    this.inputs.push(input);
+    const next = this.script.shift();
+    this.n += 1;
+    if (next === undefined) return Promise.resolve(JSON.stringify({ speech: `Fake reply ${String(this.n)}.`, observations: [], discloseFacts: [] }));
+    if (next instanceof Error) return Promise.reject(next);
+    if (typeof next === 'object') {
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          reject(new Error('aborted'));
+        });
+      });
+    }
+    return Promise.resolve(next);
+  }
+}
 
 let registryCache: ScenarioRegistry | undefined;
 /** Loads the real scenario files from scenarios/. */
@@ -38,6 +93,7 @@ export function makeConfig(overrides: Record<string, string> = {}): AppConfig {
     LOG_LEVEL: 'debug',
     RECONNECT_GRACE_MS: '1000',
     DATABASE_PATH: ':memory:',
+    SILENCE_TIMEOUT_MS: '0',
     ...overrides,
   });
 }

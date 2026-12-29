@@ -3,7 +3,7 @@ import { assessUtterance } from '../safety/detect.js';
 import { EMERGENCY_MESSAGE, STOP_MESSAGE } from '../safety/notices.js';
 import type { SessionRecord, TenantContext } from '../store/types.js';
 import { parseInbound, serializeOutbound, type OutboundMessage, type PromptMessage } from '../voice/messages.js';
-import type { ScenarioService } from './scenario-service.js';
+import type { DialogueService } from './dialogue-service.js';
 import type { SessionService, Timers } from './session-service.js';
 
 /** Abstraction over the WebSocket so the protocol logic is testable without a socket. */
@@ -12,37 +12,20 @@ export interface RelayTransport {
   close(code: number, reason: string): void;
 }
 
-/**
- * Produces the reply text for a completed caller turn.
- * Phase 1 uses a placeholder. Phase 3 replaces it with the NPC dialogue engine.
- */
-export interface TurnResponder {
-  respond(input: { sessionId: string; voicePrompt: string }): Promise<string>;
-}
-
-/** Placeholder: confirms what was heard so the voice loop can be verified end to end. */
-export const placeholderResponder: TurnResponder = {
-  respond({ voicePrompt }) {
-    const heard = voicePrompt.trim();
-    return Promise.resolve(
-      heard.length === 0
-        ? 'Sorry, I did not catch that. Could you say it again?'
-        : `I heard you say: ${heard}. The character simulation is not connected yet.`,
-    );
-  },
-};
-
 export interface RelayConnectionDeps {
   tenant: TenantContext;
   sessions: SessionService;
-  scenarios: ScenarioService;
-  responder: TurnResponder;
+  dialogue: DialogueService;
   transport: RelayTransport;
   logger: Logger;
   timers: Timers;
   applicationReconnect: boolean;
-  /** Delay between speaking a stop or safety message and ending the Relay session. */
+  /** Delay between a final message (stop, safety, closing) and ending the Relay session. */
   safetyEndDelayMs: number;
+  /** Caller silence before the character prompts them. 0 disables silence handling. */
+  silenceTimeoutMs: number;
+  /** Silence prompts before the call ends. */
+  silenceMaxPrompts: number;
 }
 
 /** Handles one Conversation Relay WebSocket connection. */
@@ -51,9 +34,13 @@ export class RelayConnection {
   private log: Logger;
   private closed = false;
   private endRequested = false;
-  /** Set once a stop phrase or emergency indicator ends the fiction. */
+  /** Set once the fiction is over; later caller speech hears this again. */
   private stoppedMessage: string | undefined;
   private endTimer: unknown;
+  private silenceTimer: unknown;
+  private silencePrompts = 0;
+  /** Serializes silence prompts with message handling. */
+  private chain: Promise<void> = Promise.resolve();
 
   constructor(private readonly deps: RelayConnectionDeps) {
     this.log = deps.logger;
@@ -86,6 +73,8 @@ export class RelayConnection {
         await this.onPrompt(this.session, msg);
         return;
       case 'interrupt':
+        this.cancelSilence();
+        this.deps.dialogue.noteInterrupted(this.session.id, msg.utteranceUntilInterrupt);
         this.log.info({ durationUntilInterruptMs: msg.durationUntilInterruptMs }, 'caller interrupted playback');
         return;
       case 'dtmf':
@@ -107,11 +96,7 @@ export class RelayConnection {
     reconnect: boolean,
     customParameters: Record<string, string> | undefined,
   ): Promise<void> {
-    const result = await this.deps.sessions.attachConnection(this.deps.tenant, {
-      callSid,
-      relaySessionId,
-      reconnect,
-    });
+    const result = await this.deps.sessions.attachConnection(this.deps.tenant, { callSid, relaySessionId, reconnect });
     if (!result) {
       this.log.warn('setup for a session that already ended; closing connection');
       this.closeTransport(1000, 'session ended');
@@ -133,8 +118,10 @@ export class RelayConnection {
 
   private async onPrompt(session: SessionRecord, msg: PromptMessage): Promise<void> {
     if (msg.last !== true) return;
+    this.cancelSilence();
+    this.silencePrompts = 0;
     if (this.stoppedMessage !== undefined) {
-      // The fiction is over. Repeat the stop or safety message; never resume the character.
+      // The fiction is over. Repeat the final message; never resume the character.
       this.send({ type: 'text', token: this.stoppedMessage, last: true, interruptible: false });
       return;
     }
@@ -147,51 +134,79 @@ export class RelayConnection {
     const safety = assessUtterance(msg.voicePrompt);
     if (safety.kind === 'emergency') {
       this.log.warn({ matched: safety.matched }, 'emergency indicator: stopping simulation');
-      await this.stopFiction(session, 'SAFETY_STOPPED', 'emergency_indicator', EMERGENCY_MESSAGE);
+      await this.deps.sessions.stop(this.deps.tenant, session.id, 'SAFETY_STOPPED', 'emergency_indicator');
+      this.finish(EMERGENCY_MESSAGE, 'emergency_indicator');
       return;
     }
     if (safety.kind === 'stop') {
       this.log.info({ matched: safety.matched }, 'stop phrase: ending simulation');
-      await this.stopFiction(session, 'STOPPED_BY_TRAINEE', 'stop_phrase', STOP_MESSAGE);
+      await this.deps.sessions.stop(this.deps.tenant, session.id, 'STOPPED_BY_TRAINEE', 'stop_phrase');
+      this.finish(STOP_MESSAGE, 'stop_phrase');
       return;
     }
 
-    // Signals stay empty until the deterministic detectors (Phase 6) and validated model
-    // observations (Phase 3) exist. The turn is still counted and timeline-recorded.
-    await this.applyScenario(session, { type: 'trainee_turn', signals: [] });
-    const reply = await this.deps.responder.respond({ sessionId: session.id, voicePrompt: msg.voicePrompt });
-    this.send({ type: 'text', token: reply, last: true });
-    await this.applyScenario(session, { type: 'npc_turn' });
-  }
-
-  /** Scenario failures are logged and never break the call. */
-  private async applyScenario(
-    session: SessionRecord,
-    body: Parameters<ScenarioService['apply']>[2],
-  ): Promise<void> {
+    let result;
     try {
-      await this.deps.scenarios.apply(this.deps.tenant, session, body);
+      result = await this.deps.dialogue.handleTurn(this.deps.tenant, session, msg.voicePrompt);
     } catch (err) {
-      this.log.error({ err, eventType: body.type }, 'scenario event failed');
+      // Engine or store failure: keep the call alive with a neutral line rather than silence.
+      this.log.error({ err }, 'dialogue turn failed');
+      this.send({ type: 'text', token: 'Sorry, give me a second. Say that again?', last: true });
+      this.armSilence();
+      return;
     }
+    this.log.info({ kind: result.kind, endReason: result.endReason }, 'npc turn');
+    if (result.endReason !== undefined) {
+      this.finish(result.speech, result.endReason);
+      return;
+    }
+    this.send({ type: 'text', token: result.speech, last: true });
+    this.armSilence();
   }
 
-  private async stopFiction(
-    session: SessionRecord,
-    status: 'STOPPED_BY_TRAINEE' | 'SAFETY_STOPPED',
-    reason: string,
-    message: string,
-  ): Promise<void> {
+  /** Speaks a final message, then ends the Relay session after a delay. */
+  private finish(message: string, reason: string): void {
     this.stoppedMessage = message;
     this.send({ type: 'text', token: message, last: true, interruptible: false });
-    await this.deps.sessions.stop(this.deps.tenant, session.id, status, reason);
     // UNVERIFIED: whether an immediate `end` would cut off TTS playback. Wait before ending.
     this.endTimer = this.deps.timers.setTimeout(() => {
       this.endTimer = undefined;
       this.endSession(reason).catch((err: unknown) => {
-        this.log.error({ err }, 'failed to end session after stop');
+        this.log.error({ err }, 'failed to end session');
       });
     }, this.deps.safetyEndDelayMs);
+  }
+
+  private armSilence(): void {
+    if (this.deps.silenceTimeoutMs <= 0 || this.closed) return;
+    this.cancelSilence();
+    this.silenceTimer = this.deps.timers.setTimeout(() => {
+      this.silenceTimer = undefined;
+      this.chain = this.chain.then(() => this.onSilence()).catch((err: unknown) => {
+        this.log.error({ err }, 'silence handling failed');
+      });
+    }, this.deps.silenceTimeoutMs);
+  }
+
+  private cancelSilence(): void {
+    if (this.silenceTimer !== undefined) {
+      this.deps.timers.clearTimeout(this.silenceTimer);
+      this.silenceTimer = undefined;
+    }
+  }
+
+  private async onSilence(): Promise<void> {
+    const session = this.session;
+    if (!session || this.closed || this.stoppedMessage !== undefined || this.endRequested) return;
+    if (this.silencePrompts >= this.deps.silenceMaxPrompts) {
+      this.log.info('caller silent; ending call');
+      this.finish('It sounds like you have stepped away. Ending the simulation now. Goodbye.', 'silence_timeout');
+      return;
+    }
+    const line = await this.deps.dialogue.silenceLine(this.deps.tenant, session, this.silencePrompts);
+    this.silencePrompts += 1;
+    this.send({ type: 'text', token: line, last: true });
+    this.armSilence();
   }
 
   /** Sends an outbound message after schema validation. Invalid messages are never sent. */
@@ -203,15 +218,18 @@ export class RelayConnection {
   /** Ends the Conversation Relay session and returns control to Twilio. */
   async endSession(reason: string, handoffData?: string): Promise<void> {
     this.endRequested = true;
+    this.cancelSilence();
     this.send(handoffData === undefined ? { type: 'end' } : { type: 'end', handoffData });
     if (this.session !== undefined) {
       await this.deps.sessions.end(this.deps.tenant, this.session.id, reason);
+      this.deps.dialogue.endSession(this.session.id);
     }
   }
 
   /** Called when the socket closes for any reason. */
   async onClose(code: number): Promise<void> {
     this.closed = true;
+    this.cancelSilence();
     if (this.endTimer !== undefined) {
       this.deps.timers.clearTimeout(this.endTimer);
       this.endTimer = undefined;
@@ -222,6 +240,7 @@ export class RelayConnection {
       reconnectExpected: this.deps.applicationReconnect && !expectedEnd,
       reason: expectedEnd ? 'ws_closed' : `ws_dropped_${String(code)}`,
     });
+    if (expectedEnd) this.deps.dialogue.endSession(this.session.id);
     this.log.info({ code }, 'relay connection closed');
   }
 

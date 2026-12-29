@@ -69,6 +69,11 @@ export const ScenarioDefinitionSchema = z.strictObject({
       visibility: z.enum(['known', 'hidden']),
       knownBy: z.array(id).min(1),
       disclosure: ConditionSchema.optional(),
+      /**
+       * Lowercase phrases that reveal this fact if spoken. Model output containing one while
+       * the fact is not authorized is rejected (AC4.3).
+       */
+      leakPhrases: z.array(z.string().trim().min(3)).default([]),
     }),
   ),
   rules: z.array(
@@ -162,6 +167,12 @@ export function semanticIssues(def: ScenarioDefinition): string[] {
     if (f.visibility === 'hidden' && !f.disclosure) issues.push(`facts[${String(i)}].disclosure: required for hidden facts`);
     if (f.visibility === 'known' && f.disclosure) issues.push(`facts[${String(i)}].disclosure: not allowed for known facts`);
     if (f.disclosure) checkCondition(f.disclosure, `facts[${String(i)}].disclosure`);
+    if (f.visibility === 'hidden' && f.leakPhrases.length === 0) {
+      issues.push(`facts[${String(i)}].leakPhrases: hidden facts need at least one leak phrase`);
+    }
+    f.leakPhrases.forEach((p, j) => {
+      if (p !== p.toLowerCase()) issues.push(`facts[${String(i)}].leakPhrases[${String(j)}]: must be lowercase`);
+    });
   });
 
   def.rules.forEach((r, i) => {

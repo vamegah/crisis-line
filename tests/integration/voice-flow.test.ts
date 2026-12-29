@@ -9,7 +9,9 @@ import {
   LogSink,
   makeConfig,
   makeLogger,
+  makePersonas,
   makeRegistry,
+  FakeDialogueModel,
   sign,
   TEST_AUTH_TOKEN,
   TEST_BASE_URL,
@@ -29,6 +31,7 @@ interface Harness {
   repo: InMemorySessionRepository;
   sink: LogSink;
   port: number;
+  model: FakeDialogueModel;
 }
 
 let current: Harness | undefined;
@@ -37,10 +40,18 @@ async function start(env: Record<string, string> = {}): Promise<Harness> {
   const config = makeConfig({ RECONNECT_GRACE_MS: '200', RATE_LIMIT_PER_MINUTE: '5', ...env });
   const sink = new LogSink();
   const repo = new InMemorySessionRepository();
-  const built = await buildApp({ config, logger: makeLogger(sink), store: repo, registry: makeRegistry() });
+  const model = new FakeDialogueModel();
+  const built = await buildApp({
+    config,
+    logger: makeLogger(sink),
+    store: repo,
+    registry: makeRegistry(),
+    personas: makePersonas(),
+    model,
+  });
   await built.app.listen({ port: 0, host: '127.0.0.1' });
   const port = (built.app.server.address() as AddressInfo).port;
-  current = { built, repo, sink, port };
+  current = { built, repo, sink, port, model };
   return current;
 }
 
@@ -212,13 +223,13 @@ describe('relay websocket (P1.7, P1.12, AC1.2, AC1.3, AC1.7)', () => {
     );
     await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ACTIVE');
 
+    h.model.reply({ speech: 'I am here. Are you the one who decides?' });
     const reply = nextMessage(ws);
     ws.send(JSON.stringify({ type: 'prompt', voicePrompt: 'Is anyone there?', lang: 'en-US', last: true }));
-    expect(await reply).toEqual({
-      type: 'text',
-      token: 'I heard you say: Is anyone there?. The character simulation is not connected yet.',
-      last: true,
-    });
+    expect(await reply).toEqual({ type: 'text', token: 'I am here. Are you the one who decides?', last: true });
+    // The model saw the persona prompt and the caller's words.
+    expect(h.model.inputs[0]?.system).toContain('You are playing Mara Voss');
+    expect(h.model.inputs[0]?.messages.at(-1)).toEqual({ role: 'user', content: 'Is anyone there?' });
 
     ws.send(JSON.stringify({ type: 'interrupt', utteranceUntilInterrupt: 'I heard', durationUntilInterruptMs: 300 }));
     const done = closed(ws);

@@ -44,6 +44,12 @@ const EnvSchema = z
     RECONNECT_GRACE_MS: z.coerce.number().int().min(0).max(120_000).default(15_000),
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(30),
     SAFETY_END_DELAY_MS: z.coerce.number().int().min(0).max(60_000).default(12_000),
+    SILENCE_TIMEOUT_MS: z.coerce.number().int().min(0).max(120_000).default(15_000),
+    SILENCE_MAX_PROMPTS: z.coerce.number().int().min(0).max(10).default(2),
+    MODEL_TIMEOUT_MS: z.coerce.number().int().min(500).max(60_000).default(8_000),
+    MODEL_MAX_CONSECUTIVE_FAILURES: z.coerce.number().int().min(1).max(20).default(3),
+    /** Only "offline" exists until a provider is chosen (open question Q2). */
+    DIALOGUE_PROVIDER: z.enum(['offline']).default('offline'),
 
     DATABASE_PATH: z.string().min(1).default('./data/crisisline.sqlite'),
     DEFAULT_SCENARIO_ID: z.string().min(1).default('harbor-freight-ransomware'),
@@ -88,6 +94,11 @@ export interface AppConfig {
   reconnectGraceMs: number;
   rateLimitPerMinute: number;
   safetyEndDelayMs: number;
+  silenceTimeoutMs: number;
+  silenceMaxPrompts: number;
+  modelTimeoutMs: number;
+  modelMaxConsecutiveFailures: number;
+  dialogueProvider: 'offline';
   databasePath: string;
   defaultScenario: { id: string; version: string };
 }
@@ -130,6 +141,11 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     reconnectGraceMs: e.RECONNECT_GRACE_MS,
     rateLimitPerMinute: e.RATE_LIMIT_PER_MINUTE,
     safetyEndDelayMs: e.SAFETY_END_DELAY_MS,
+    silenceTimeoutMs: e.SILENCE_TIMEOUT_MS,
+    silenceMaxPrompts: e.SILENCE_MAX_PROMPTS,
+    modelTimeoutMs: e.MODEL_TIMEOUT_MS,
+    modelMaxConsecutiveFailures: e.MODEL_MAX_CONSECUTIVE_FAILURES,
+    dialogueProvider: e.DIALOGUE_PROVIDER,
     databasePath: e.DATABASE_PATH,
     defaultScenario: { id: e.DEFAULT_SCENARIO_ID, version: e.DEFAULT_SCENARIO_VERSION },
   };
