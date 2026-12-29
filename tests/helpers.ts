@@ -5,7 +5,12 @@ import type { DialogueInput, DialogueModel } from '../src/characters/dialogue-ty
 import { loadPersonaDirectory, type Persona, type PersonaRegistry } from '../src/characters/persona.js';
 import { loadScenarioDirectory, type ScenarioRegistry } from '../src/scenarios/registry.js';
 import type { ScenarioDefinition } from '../src/scenarios/schema.js';
-import type { Clock, Timers } from '../src/simulation/session-service.js';
+import { HandoffController } from '../src/handoffs/controller.js';
+import { ConversationMemory } from '../src/memory/conversation.js';
+import { DialogueService } from '../src/simulation/dialogue-service.js';
+import { ScenarioService } from '../src/simulation/scenario-service.js';
+import { SessionService, type Clock, type Timers } from '../src/simulation/session-service.js';
+import { InMemorySessionRepository } from '../src/store/memory.js';
 
 export const DEMO_SCENARIO = { id: 'harbor-freight-ransomware', version: '1.0.0' };
 
@@ -146,6 +151,47 @@ export class FakeTimers implements Timers {
     this.pending.clear();
     for (const t of items) t.fn();
   }
+}
+
+/** Builds the session, scenario, dialogue and handoff services over an in-memory store. */
+export function makeStack(opts: { modelTimeoutMs?: number; maxFailures?: number; handoffTimeoutMs?: number } = {}) {
+  const repo = new InMemorySessionRepository();
+  const sink = new LogSink();
+  const logger = makeLogger(sink);
+  const clock = new FakeClock();
+  const timers = new FakeTimers();
+  const sessions = new SessionService({
+    repo,
+    clock,
+    newId: sequentialIds(),
+    timers,
+    logger,
+    reconnectGraceMs: 1000,
+    defaultScenario: DEMO_SCENARIO,
+  });
+  const scenarios = new ScenarioService({ registry: makeRegistry(), events: repo, clock, logger });
+  const model = new FakeDialogueModel();
+  const memory = new ConversationMemory();
+  const handoffs = new HandoffController({
+    scenarios,
+    sessions,
+    personas: makePersonas(),
+    memory,
+    timers,
+    logger,
+    timeoutMs: opts.handoffTimeoutMs ?? 20_000,
+  });
+  const dialogue = new DialogueService({
+    scenarios,
+    personas: makePersonas(),
+    model,
+    memory,
+    logger,
+    modelTimeoutMs: opts.modelTimeoutMs ?? 1000,
+    maxConsecutiveFailures: opts.maxFailures ?? 3,
+    handoffs,
+  });
+  return { repo, sink, logger, clock, timers, sessions, scenarios, model, memory, handoffs, dialogue };
 }
 
 export function sequentialIds(prefix = 'id'): () => string {

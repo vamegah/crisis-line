@@ -20,6 +20,8 @@ export interface RelayTwimlInput {
   welcomeGreeting: string;
   relay: AppConfig['relay'];
   parameters: Record<string, string>;
+  /** <Connect action> URL that Twilio requests when the Relay session ends (verified in onboarding docs). */
+  actionUrl?: string;
 }
 
 export function buildConversationRelayTwiml(input: RelayTwimlInput): string {
@@ -46,8 +48,15 @@ export function buildConversationRelayTwiml(input: RelayTwimlInput): string {
     .join('');
   return (
     '<?xml version="1.0" encoding="UTF-8"?>' +
-    `<Response><Connect><ConversationRelay ${attrText}>${params}</ConversationRelay></Connect></Response>`
+    `<Response><Connect${input.actionUrl === undefined ? '' : ` action="${escapeXmlAttr(input.actionUrl)}"`}>` +
+    `<ConversationRelay ${attrText}>${params}</ConversationRelay></Connect></Response>`
   );
+}
+
+/** Ends the call, optionally after a spoken message. */
+export function buildHangupTwiml(message?: string): string {
+  const say = message === undefined ? '' : `<Say>${escapeXmlAttr(message)}</Say>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><Response>${say}<Hangup/></Response>`;
 }
 
 /** Spoken when the request is valid but the service cannot start a session. */

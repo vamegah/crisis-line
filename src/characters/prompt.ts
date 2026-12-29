@@ -12,6 +12,8 @@ import type { Persona } from './persona.js';
 export interface HistoryTurn {
   speaker: 'trainee' | 'npc';
   text: string;
+  /** Which character spoke an npc turn. */
+  characterId?: string;
 }
 
 const bullets = (items: readonly string[]) => items.map((i) => `- ${i}`).join('\n');
@@ -61,6 +63,11 @@ export function buildSystemPrompt(def: ScenarioDefinition, persona: Persona, sta
   ].join('\n\n');
 }
 
+/**
+ * Turns spoken while another character was on the line become read-only context in the system
+ * prompt, so the new character knows what was said without speaking as the previous one.
+ * The previous character's persona sheet is never included (AC6.3).
+ */
 export function buildDialogueInput(
   def: ScenarioDefinition,
   persona: Persona,
@@ -68,10 +75,25 @@ export function buildDialogueInput(
   history: readonly HistoryTurn[],
   utterance: string,
 ): DialogueInput {
-  const messages: DialogueMessage[] = history.map((t) => ({
+  let split = 0;
+  history.forEach((t, i) => {
+    if (t.speaker === 'npc' && t.characterId !== undefined && t.characterId !== persona.id) split = i + 1;
+  });
+  const earlier = history.slice(0, split);
+  const current = history.slice(split);
+
+  let system = buildSystemPrompt(def, persona, state);
+  if (earlier.length > 0) {
+    const names = new Map(def.characters.map((c) => [c.id, c.name]));
+    const lines = earlier.map((t) =>
+      t.speaker === 'trainee' ? `Trainee: ${t.text}` : `${names.get(t.characterId ?? '') ?? 'Other character'}: ${t.text}`,
+    );
+    system += `\n\nEARLIER IN THIS CALL, BEFORE YOU TOOK OVER (context only, you did not say these lines):\n${lines.join('\n')}`;
+  }
+  const messages: DialogueMessage[] = current.map((t) => ({
     role: t.speaker === 'trainee' ? 'user' : 'assistant',
     content: t.text,
   }));
   messages.push({ role: 'user', content: utterance });
-  return { system: buildSystemPrompt(def, persona, state), messages };
+  return { system, messages };
 }

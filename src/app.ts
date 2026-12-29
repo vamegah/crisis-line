@@ -7,6 +7,7 @@ import type { AppConfig } from './config/env.js';
 import { createTwilioSignatureValidator, type SignatureValidator } from './adapters/twilio/signature.js';
 import type { DialogueModel } from './characters/dialogue-types.js';
 import type { PersonaRegistry } from './characters/persona.js';
+import { HandoffController } from './handoffs/controller.js';
 import { ConversationMemory } from './memory/conversation.js';
 import type { ScenarioRegistry } from './scenarios/registry.js';
 import { DialogueService } from './simulation/dialogue-service.js';
@@ -40,6 +41,7 @@ export interface BuiltApp {
   scenarios: ScenarioService;
   dialogue: DialogueService;
   memory: ConversationMemory;
+  handoffs: HandoffController;
 }
 
 export class MissingDefaultScenarioError extends Error {
@@ -88,7 +90,17 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   });
   const scenarios = new ScenarioService({ registry: deps.registry, events: deps.store, clock, logger: deps.logger });
   const memory = new ConversationMemory();
+  const handoffs = new HandoffController({
+    scenarios,
+    sessions,
+    personas: deps.personas,
+    memory,
+    timers,
+    logger: deps.logger,
+    timeoutMs: config.handoffTimeoutMs,
+  });
   const dialogue = new DialogueService({
+    handoffs,
     scenarios,
     personas: deps.personas,
     model: deps.model,
@@ -104,6 +116,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     tenant,
     validator,
     sessions,
+    handoffs,
     rateLimiter: new FixedWindowRateLimiter(config.rateLimitPerMinute, 60_000, clock),
     openingVoice: (session) => {
       const def = deps.registry.get(session.scenarioId, session.scenarioVersion);
@@ -123,8 +136,10 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     safetyEndDelayMs: config.safetyEndDelayMs,
     silenceTimeoutMs: config.silenceTimeoutMs,
     silenceMaxPrompts: config.silenceMaxPrompts,
+    handoffs,
+    handoffEndDelayMs: config.handoffEndDelayMs,
   });
 
   deps.logger.info({ model: deps.model.name }, 'dialogue model configured');
-  return { app, sessions, scenarios, dialogue, memory };
+  return { app, sessions, scenarios, dialogue, memory, handoffs };
 }

@@ -45,5 +45,10 @@
     "partial": "You get your extra day. But I'll hold you to what you said.",
     "failure": "We're done here. You had your chance."
   },
+  "handoff": {
+    "bridgeLine": "You want the boss? Fine. Dale will deal with you. Hold.",
+    "refusalLines": ["You talk to me. Nobody else.", "There is no one else. Just me."],
+    "greeting": "Mara again. Where were we?"
+  },
   "maxSpeechChars": 260
 }

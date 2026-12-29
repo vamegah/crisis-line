@@ -12,6 +12,7 @@ import {
   makePersonas,
   makeRegistry,
   FakeDialogueModel,
+  persona,
   sign,
   TEST_AUTH_TOKEN,
   TEST_BASE_URL,
@@ -356,5 +357,115 @@ describe('relay websocket (P1.7, P1.12, AC1.2, AC1.3, AC1.7)', () => {
     expect(h.sink.text).not.toContain(FICTIONAL_CALLER);
     expect(h.sink.text).not.toContain(FICTIONAL_CALLED);
     expect(h.sink.text).not.toContain('private caller words');
+  });
+});
+
+describe('character handoff through Connect action (P4.2, P4.3, AC6.1, AC6.4)', () => {
+  const ACTION_URL = `${TEST_BASE_URL}/voice/action`;
+
+  async function postAction(h: Harness, body: Record<string, string>, signature?: string) {
+    const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded' };
+    if (signature !== undefined) headers['x-twilio-signature'] = signature;
+    return h.built.app.inject({ method: 'POST', url: '/voice/action', headers, payload: new URLSearchParams(body).toString() });
+  }
+
+  function actionBody(extra: Record<string, string>): Record<string, string> {
+    return {
+      AccountSid: 'ACXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+      CallSid: testCallSid(1),
+      CallStatus: 'in-progress',
+      SessionId: 'VX1',
+      SessionDuration: '42',
+      ...extra,
+    };
+  }
+
+  async function prompt(ws: WebSocket, voicePrompt: string): Promise<Record<string, unknown>> {
+    const reply = nextMessage(ws);
+    ws.send(JSON.stringify({ type: 'prompt', voicePrompt, last: true }));
+    return reply;
+  }
+
+  it('the voice TwiML sets the Connect action URL', async () => {
+    const h = await start();
+    const body = webhookBody(testCallSid(1));
+    const res = await postVoice(h, body, sign(`${TEST_BASE_URL}/voice`, body));
+    expect(res.body).toContain(`<Connect action="${ACTION_URL}">`);
+  });
+
+  it('rejects an unsigned or wrongly signed action callback with 403', async () => {
+    const h = await start();
+    const body = actionBody({ SessionStatus: 'ended' });
+    expect((await postAction(h, body)).statusCode).toBe(403);
+    expect((await postAction(h, body, sign(ACTION_URL, body, 'wrong-token'))).statusCode).toBe(403);
+  });
+
+  it('hands the call from Mara to Dale: bridge line, end with handoffData, new TwiML, second Relay session', async () => {
+    const h = await start({ HANDOFF_END_DELAY_MS: '20' });
+    const body = webhookBody(testCallSid(1));
+    await postVoice(h, body, sign(`${TEST_BASE_URL}/voice`, body));
+    const ws1 = await connectRelay(h, sign(WSS_URL));
+    ws1.send(JSON.stringify({ type: 'setup', sessionId: 'VX1', callSid: testCallSid(1) }));
+    await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ACTIVE');
+
+    h.model.reply({ speech: 'Talk.' });
+    await prompt(ws1, 'Hello.');
+    h.model.reply({ speech: 'Go on.', observations: [{ signal: 'acknowledged-emotion', quote: 'i hear you' }] });
+    await prompt(ws1, 'I hear you.');
+
+    const bridge = await prompt(ws1, 'Can I speak to your boss?');
+    const end = await nextMessage(ws1);
+    expect(bridge).toEqual({ type: 'text', token: persona('mara-voss').handoff.bridgeLine, last: true, interruptible: false });
+    expect(end.type).toBe('end');
+    const handoffData = String(end.handoffData);
+    expect(JSON.parse(handoffData)).toMatchObject({ v: 1, kind: 'handoff' });
+    expect((await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status).toBe('HANDOFF_PENDING');
+
+    // Twilio closes the first Relay session, then requests the action URL.
+    const gone = closed(ws1);
+    ws1.close(1000);
+    await gone;
+    const action = actionBody({ SessionStatus: 'ended', HandoffData: handoffData });
+    const res = await postAction(h, action, sign(ACTION_URL, action));
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain(`welcomeGreeting="${persona('dale-pruitt').handoff.greeting}"`);
+    expect(res.body).toContain(`<Connect action="${ACTION_URL}">`);
+    const session = await h.repo.findByCallSid(TENANT, testCallSid(1));
+    expect(res.body).toContain(`<Parameter name="correlationId" value="${session?.correlationId ?? ''}"/>`);
+
+    const ws2 = await connectRelay(h, sign(WSS_URL));
+    ws2.send(JSON.stringify({ type: 'setup', sessionId: 'VX2', callSid: testCallSid(1) }));
+    await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ACTIVE');
+    expect(h.built.handoffs.hasPendingTimer(session?.id ?? '')).toBe(false);
+
+    h.model.reply({ speech: 'Talk fast, friend.' });
+    expect(await prompt(ws2, 'Hi Dale.')).toEqual({ type: 'text', token: 'Talk fast, friend.', last: true });
+    expect(h.model.inputs.at(-1)?.system).toContain('You are playing Dale Pruitt');
+    const done = closed(ws2);
+    ws2.close(1000);
+    await done;
+  });
+
+  it('a failed handoff hangs up with an out-of-character message', async () => {
+    const h = await start({ HANDOFF_END_DELAY_MS: '20' });
+    const body = webhookBody(testCallSid(1));
+    await postVoice(h, body, sign(`${TEST_BASE_URL}/voice`, body));
+    const ws = await connectRelay(h, sign(WSS_URL));
+    ws.send(JSON.stringify({ type: 'setup', sessionId: 'VX1', callSid: testCallSid(1) }));
+    await waitFor(async () => (await h.repo.findByCallSid(TENANT, testCallSid(1)))?.status === 'ACTIVE');
+    h.model.reply({ speech: 'Talk.' });
+    await prompt(ws, 'Hello.');
+    h.model.reply({ speech: 'Go on.', observations: [{ signal: 'acknowledged-emotion', quote: 'i hear you' }] });
+    await prompt(ws, 'I hear you.');
+    await prompt(ws, 'Can I speak to your boss?');
+    await nextMessage(ws);
+
+    const action = actionBody({ SessionStatus: 'failed' });
+    const res = await postAction(h, action, sign(ACTION_URL, action));
+    expect(res.body).toMatch(/<Say>Sorry, the training simulator could not connect the next character[^<]*<\/Say><Hangup\/>/);
+    const s = await h.repo.findByCallSid(TENANT, testCallSid(1));
+    expect(s?.status).toBe('ENDED');
+    expect(s?.endReason).toBe('handoff_failed');
+    ws.close(1000);
   });
 });

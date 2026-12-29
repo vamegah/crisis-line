@@ -1,6 +1,6 @@
 # Implementation Status
 
-Status: PHASE 3 IN REVIEW (2026-12-29). Phase 2 merged. Real model provider not connected (Q2). All live calls deferred to the end (decision 0002). APPLICATION NOT IMPLEMENTED.
+Status: PHASE 4 IN REVIEW (2026-12-29). Phases 1 to 3 merged. Model provider chosen (OpenAI, decision 0003) but the adapter is not built (needs a key). All live calls deferred to the end (decision 0002). APPLICATION NOT COMPLETE.
 
 | Area | Status | Evidence |
 |---|---|---|
@@ -11,9 +11,10 @@ Status: PHASE 3 IN REVIEW (2026-12-29). Phase 2 merged. Real model provider not 
 | Twilio Conversation Relay contract | Verified from docs (partial) | `docs/integration-evidence.md` |
 | Phase 1 voice foundation | Implemented and tested with fakes | `docs/implementation/phase-reports/phase-1.md` |
 | Phase 2 scenario engine, SQLite store, safety checks | Implemented and tested with fakes | `docs/implementation/phase-reports/phase-2.md` |
-| Tests | 155 passing (unit and integration, offline) | phase-2 report |
+| Tests | 252 passing (unit and integration, offline) | phase-4 report |
 | Live Twilio call | Deferred to the end | decision 0002 |
 | Phase 3 personas and dialogue pipeline | Implemented and tested with a fake model; no real provider | `docs/implementation/phase-reports/phase-3.md` |
-| Handoff, persistence completion, scoring, dashboard | Not started | Phases 4 to 7 |
+| Phase 4 character handoffs (`end` plus `<Connect action>`) | Implemented and tested with fakes; live spike deferred | `docs/implementation/phase-reports/phase-4.md` |
+| Persistence completion, scoring, dashboard | Not started | Phases 5 to 7 |
 
 Update only from actual implementation and test evidence.

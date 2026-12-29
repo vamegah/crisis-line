@@ -32,7 +32,7 @@ export class ConversationMemory {
     for (let i = list.length - 1; i >= 0; i--) {
       const t = list[i];
       if (t?.speaker === 'npc') {
-        list[i] = { speaker: 'npc', text: heard.trim().length > 0 ? `${heard.trim()}...` : '...' };
+        list[i] = { ...t, text: heard.trim().length > 0 ? `${heard.trim()}...` : '...' };
         return;
       }
     }

@@ -63,6 +63,12 @@ Accept the predictive and generative AI/ML addendum in Console (Voice, Settings,
 
 `twilio` npm package 6.4.1 (`lib/webhooks/webhooks.d.ts`): `validateRequest(authToken, twilioHeader, url, params, algorithm?)` and `getExpectedTwilioSignature(authToken, url, params, algorithm?)`. Default algorithm is HMAC_SHA1 with the auth token. HMAC_SHA256 with a shared key also exists. CrisisLine uses the default.
 
+### `<Connect action>` callback (used for character handoff, Phase 4)
+
+From the `<ConversationRelay>` TwiML reference, "Result of TwiML execution" (accessed 2026-12-29). When `<Connect>` ends, Twilio requests the `action` URL with call and session details. Documented example fields: `AccountSid`, `CallSid`, `CallStatus`, `From`, `To`, `Direction`, `ApplicationSid`, `SessionId`, `SessionStatus` (`ended` when the app sent `end`, `failed` on error, `completed` when the caller hung up), `SessionDuration`, `HandoffData` (the string sent in the `end` message), and on failure `ErrorCode` and `ErrorMessage`.
+
+UNVERIFIED: the HTTP method (the examples are shown as JSON; standard TwiML callbacks are form-encoded POSTs), and that the callback carries `X-Twilio-Signature`. CrisisLine treats it like the voice webhook (form POST, signature required) until the live test confirms.
+
 ### Caveats
 
 - A mid-session voice switch for character handoff is UNVERIFIED (open question Q4).

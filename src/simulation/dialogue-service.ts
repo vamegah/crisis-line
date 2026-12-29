@@ -1,6 +1,8 @@
 import type { Logger } from 'pino';
 import { generateWithTimeout } from '../adapters/model/types.js';
 import type { DialogueModel } from '../characters/dialogue-types.js';
+import type { HandoffController } from '../handoffs/controller.js';
+import { isHandoffRequest } from '../handoffs/request.js';
 import { validateModelTurn } from '../characters/output.js';
 import { pickLine, type Persona, type PersonaRegistry } from '../characters/persona.js';
 import { buildDialogueInput } from '../characters/prompt.js';
@@ -16,9 +18,11 @@ export const MODEL_UNAVAILABLE_MESSAGE =
 
 export interface TurnResult {
   speech: string;
-  kind: 'npc' | 'fallback' | 'clarify' | 'repeat' | 'closing' | 'unavailable';
+  kind: 'npc' | 'fallback' | 'clarify' | 'repeat' | 'closing' | 'unavailable' | 'handoff' | 'handoff_refused';
   /** When set, the caller hears `speech` and then the session ends with this reason. */
   endReason?: 'scenario_completed' | 'model_unavailable';
+  /** When set, the caller hears `speech` (the bridge line) and the call moves to another character. */
+  handoff?: { handoffId: string; handoffData: string };
 }
 
 export interface DialogueServiceDeps {
@@ -29,6 +33,7 @@ export interface DialogueServiceDeps {
   logger: Logger;
   modelTimeoutMs: number;
   maxConsecutiveFailures: number;
+  handoffs: HandoffController;
 }
 
 /**
@@ -68,6 +73,13 @@ export class DialogueService {
       return previous !== undefined
         ? { speech: previous, kind: 'repeat' }
         : { speech: pickLine(persona.clarificationLines, state.npcTurns), kind: 'clarify' };
+    }
+    if (isHandoffRequest(utterance)) {
+      // Deterministic: the engine decides; no model call for handoff requests.
+      const h = await this.deps.handoffs.request(ctx, session, utterance);
+      return h.kind === 'authorized'
+        ? { speech: h.bridgeLine, kind: 'handoff', handoff: { handoffId: h.handoffId, handoffData: h.handoffData } }
+        : { speech: h.line, kind: 'handoff_refused' };
     }
 
     const input = buildDialogueInput(def, persona, state, memory.history(session.id), utterance);
@@ -135,7 +147,8 @@ export class DialogueService {
     extra?: { disclosures: string[]; requestTransition: { to: string; reason: string } | undefined },
   ): Promise<ScenarioState> {
     const scenarios = this.deps.scenarios;
-    await scenarios.apply(ctx, session, { type: 'trainee_turn', signals });
+    const first = await scenarios.apply(ctx, session, { type: 'trainee_turn', signals });
+    const speaker = first.state.activeCharacter;
     const npc = await scenarios.apply(ctx, session, { type: 'npc_turn' });
     let state = npc.state;
     const turnId = `N${String(state.lastSeq)}`;
@@ -146,7 +159,7 @@ export class DialogueService {
       state = (await scenarios.apply(ctx, session, { type: 'transition_requested', ...extra.requestTransition })).state;
     }
     this.deps.memory.append(session.id, { speaker: 'trainee', text: utterance });
-    this.deps.memory.append(session.id, { speaker: 'npc', text: speech });
+    this.deps.memory.append(session.id, { speaker: 'npc', text: speech, characterId: speaker });
     return state;
   }
 }

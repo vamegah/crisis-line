@@ -87,6 +87,10 @@ export const ScenarioDefinitionSchema = z.strictObject({
       z.strictObject({ id, kind: z.enum(['success', 'partial', 'failure']), description: text, when: ConditionSchema }),
     )
     .min(1),
+  /** Authorized character handoffs (R6). Only listed from/to pairs can happen, and only when `when` holds. */
+  handoffs: z
+    .array(z.strictObject({ id, from: id, to: id, when: ConditionSchema, reason: text }))
+    .default([]),
 });
 
 export type ScenarioDefinition = z.infer<typeof ScenarioDefinitionSchema>;
@@ -194,6 +198,14 @@ export function semanticIssues(def: ScenarioDefinition): string[] {
   });
 
   def.outcomes.forEach((o, i) => { checkCondition(o.when, `outcomes[${String(i)}].when`); });
+  for (const d of duplicates(def.handoffs.map((h) => h.id))) issues.push(`handoffs: duplicate id "${d}"`);
+  def.handoffs.forEach((h, i) => {
+    const p = `handoffs[${String(i)}]`;
+    if (!chars.has(h.from)) issues.push(`${p}.from: unknown character "${h.from}"`);
+    if (!chars.has(h.to)) issues.push(`${p}.to: unknown character "${h.to}"`);
+    if (h.from === h.to) issues.push(`${p}: a character cannot hand off to itself`);
+    checkCondition(h.when, `${p}.when`);
+  });
   const last = def.outcomes.at(-1);
   if (last && !('always' in last.when)) {
     issues.push(`outcomes[${String(def.outcomes.length - 1)}].when: the last outcome must be {"always": true} so every ending has an outcome`);

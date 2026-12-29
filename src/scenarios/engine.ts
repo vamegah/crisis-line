@@ -21,6 +21,8 @@ export interface ScenarioState {
   npcTurns: number;
   restarts: number;
   outcome: { id: string; kind: 'success' | 'partial' | 'failure' } | null;
+  /** Set between an authorized handoff and its completion or failure. */
+  pendingHandoff: { handoffId: string; from: string; to: string } | null;
   lastSeq: number;
 }
 
@@ -32,7 +34,10 @@ export type ScenarioEventBody =
   | { type: 'fact_disclosure_requested'; factId: string; turnId: string }
   | { type: 'pause' }
   | { type: 'resume' }
-  | { type: 'restart'; reason: string };
+  | { type: 'restart'; reason: string }
+  | { type: 'handoff_requested'; reason: string }
+  | { type: 'handoff_completed'; handoffId: string }
+  | { type: 'handoff_failed'; handoffId: string; reason: string };
 
 export type ScenarioEvent = ScenarioEventBody & { seq: number };
 
@@ -52,6 +57,10 @@ export type EngineRecord =
   | { kind: 'paused' }
   | { kind: 'resumed' }
   | { kind: 'restarted'; reason: string }
+  | { kind: 'handoff_authorized'; handoffId: string; from: string; to: string; reason: string }
+  | { kind: 'handoff_rejected'; from: string; reason: 'no_rule' | 'condition_not_met' | 'already_pending' | 'not_running' }
+  | { kind: 'handoff_completed'; handoffId: string; from: string; to: string }
+  | { kind: 'handoff_failed'; handoffId: string; reason: string }
   | { kind: 'event_rejected'; reason: string };
 
 export interface ReduceResult {
@@ -80,6 +89,7 @@ export function initialState(def: ScenarioDefinition): ScenarioState {
     npcTurns: 0,
     restarts: 0,
     outcome: null,
+    pendingHandoff: null,
     lastSeq: 0,
   };
 }
@@ -91,6 +101,7 @@ function clone(s: ScenarioState): ScenarioState {
     disclosedFacts: [...s.disclosedFacts],
     firedRules: [...s.firedRules],
     outcome: s.outcome ? { ...s.outcome } : null,
+    pendingHandoff: s.pendingHandoff ? { ...s.pendingHandoff } : null,
   };
 }
 
@@ -234,6 +245,45 @@ export function reduce(def: ScenarioDefinition, prev: ScenarioState, event: Scen
       out.push({ kind: 'fact_disclosed', factId: event.factId, turnId: event.turnId });
       break;
     }
+    case 'handoff_requested': {
+      const from = s.activeCharacter;
+      if (s.status !== 'running') {
+        out.push({ kind: 'handoff_rejected', from, reason: 'not_running' });
+        break;
+      }
+      if (s.pendingHandoff) {
+        out.push({ kind: 'handoff_rejected', from, reason: 'already_pending' });
+        break;
+      }
+      const rules = def.handoffs.filter((h) => h.from === from);
+      if (rules.length === 0) {
+        out.push({ kind: 'handoff_rejected', from, reason: 'no_rule' });
+        break;
+      }
+      const rule = rules.find((h) => evaluate(h.when, ctxOf(s, [])));
+      if (!rule) {
+        out.push({ kind: 'handoff_rejected', from, reason: 'condition_not_met' });
+        break;
+      }
+      s.pendingHandoff = { handoffId: `${rule.id}@${String(event.seq)}`, from, to: rule.to };
+      out.push({ kind: 'handoff_authorized', handoffId: s.pendingHandoff.handoffId, from, to: rule.to, reason: rule.reason });
+      break;
+    }
+    case 'handoff_completed': {
+      const p = s.pendingHandoff;
+      if (p?.handoffId !== event.handoffId) return reject('no matching pending handoff');
+      s.activeCharacter = p.to;
+      s.pendingHandoff = null;
+      out.push({ kind: 'handoff_completed', handoffId: p.handoffId, from: p.from, to: p.to });
+      break;
+    }
+    case 'handoff_failed': {
+      const p = s.pendingHandoff;
+      if (p?.handoffId !== event.handoffId) return reject('no matching pending handoff');
+      s.pendingHandoff = null;
+      out.push({ kind: 'handoff_failed', handoffId: p.handoffId, reason: event.reason });
+      break;
+    }
   }
 
   return { state: s, records: out.map((r) => ({ ...r, triggeringSeq: event.seq })) };
@@ -266,19 +316,20 @@ export interface AuthorizedFact {
 }
 
 /**
- * Facts the active character may state right now: known facts, already disclosed facts, and
- * hidden facts whose disclosure condition holds. Hidden facts outside this list must never reach
- * a prompt or the caller (requirement AC4.1).
+ * Facts the active character may state right now:
+ * - facts already disclosed in this call (said aloud, so shared with every character after a handoff),
+ * - known facts of the active character,
+ * - hidden facts of the active character whose disclosure condition holds.
+ * Hidden facts outside this list must never reach a prompt or the caller (AC4.1, AC6.3).
  */
 export function authorizedFacts(def: ScenarioDefinition, s: ScenarioState): AuthorizedFact[] {
   const ctx = ctxOf(s, []);
   return def.facts
-    .filter((f) => f.knownBy.includes(s.activeCharacter))
     .filter(
       (f) =>
-        f.visibility === 'known' ||
         s.disclosedFacts.includes(f.id) ||
-        (f.disclosure !== undefined && evaluate(f.disclosure, ctx)),
+        (f.knownBy.includes(s.activeCharacter) &&
+          (f.visibility === 'known' || (f.disclosure !== undefined && evaluate(f.disclosure, ctx)))),
     )
     .map((f) => ({ id: f.id, text: f.text }));
 }

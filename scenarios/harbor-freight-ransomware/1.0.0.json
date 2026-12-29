@@ -199,5 +199,14 @@
       "description": "The conversation ended without more time.",
       "when": { "always": true }
     }
+  ],
+  "handoffs": [
+    {
+      "id": "escalate-to-dale",
+      "from": "mara-voss",
+      "to": "dale-pruitt",
+      "when": { "stage": ["rapport-building", "information-gathering", "negotiation"] },
+      "reason": "Once contact is established, Mara hands the call to her crew lead when the trainee asks for someone in charge."
+    }
   ]
 }

@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { websocketSignatureUrls, type SignatureValidator } from '../adapters/twilio/signature.js';
+import type { HandoffController } from '../handoffs/controller.js';
 import type { DialogueService } from '../simulation/dialogue-service.js';
 import { RelayConnection } from '../simulation/relay-connection.js';
 import type { SessionService, Timers } from '../simulation/session-service.js';
@@ -24,6 +25,8 @@ export interface RelayWsDeps {
   safetyEndDelayMs: number;
   silenceTimeoutMs: number;
   silenceMaxPrompts: number;
+  handoffs: HandoffController;
+  handoffEndDelayMs: number;
 }
 
 function reject(socket: Duplex, status: 403 | 404): void {
@@ -72,6 +75,8 @@ export function attachRelayWebSocket(app: FastifyInstance, deps: RelayWsDeps): W
       safetyEndDelayMs: deps.safetyEndDelayMs,
       silenceTimeoutMs: deps.silenceTimeoutMs,
       silenceMaxPrompts: deps.silenceMaxPrompts,
+      handoffs: deps.handoffs,
+      handoffEndDelayMs: deps.handoffEndDelayMs,
       transport: {
         send: (data) => {
           ws.send(data);

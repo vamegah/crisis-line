@@ -45,6 +45,8 @@ export const PersonaSchema = z.strictObject({
   silenceLines: z.array(line).min(2),
   /** Appended when the scenario reaches an outcome. */
   closingLines: z.strictObject({ success: line, partial: line, failure: line }),
+  /** Handoff lines (R6). Bridge: spoken before handing over. Refusal: spoken when a handoff is not authorized. Greeting: spoken when taking over. */
+  handoff: z.strictObject({ bridgeLine: line, refusalLines: z.array(line).min(1), greeting: line }),
   maxSpeechChars: z.number().int().min(80).max(600).default(280),
 });
 

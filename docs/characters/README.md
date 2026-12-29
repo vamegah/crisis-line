@@ -5,7 +5,7 @@ All characters are fictional. Persona sheets live in `characters/<character-id>.
 | Character | Role | Style |
 |---|---|---|
 | Mara Voss | Gray Tide negotiator, opens the call | Calm, clipped, cold when pushed. Warms when heard. |
-| Dale Pruitt | Gray Tide crew lead, handoff target (Phase 4) | Blunt, loud, impatient. Talks in deals. |
+| Dale Pruitt | Gray Tide crew lead, handoff target | Blunt, loud, impatient. Talks in deals. |
 
 ## What a persona controls
 
@@ -24,6 +24,18 @@ What the character knows. Knowledge comes from the scenario's facts (`knownBy`) 
 5. Observations become scenario signals only if the signal is in the scenario vocabulary and the quote is really in what the caller said.
 6. Disclosures and transition requests are passed to the engine, which accepts or rejects them.
 7. If anything fails, the caller hears a persona fallback line. After `MODEL_MAX_CONSECUTIVE_FAILURES` failures in a row, the call ends with a plain technical message.
+
+## Handoffs
+
+Each persona has a `handoff` block: a `bridgeLine` spoken when it hands the call over, `refusalLines` for refused requests, and a `greeting` spoken when it takes the call over.
+
+A request such as "Can I speak to your boss?" is detected without the model, right after the repeat check in step 2. The scenario engine decides whether it is allowed. After a handoff the new character gets:
+
+- its own persona sheet only,
+- facts it knows, plus facts already disclosed in the call,
+- the earlier turns as read-only context in the system prompt.
+
+It never gets the previous character's undisclosed secrets. Full flow and limits: `docs/implementation/phase-reports/phase-4.md`.
 
 ## Current limits
 
