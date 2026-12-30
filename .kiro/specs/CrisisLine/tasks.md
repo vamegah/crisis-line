@@ -129,14 +129,14 @@ Dep: Phase 7 approved. LIVE parts need your credentials and approval.
 
 Dep: Phase 8 approved.
 
-- [ ] **P9.1** README, setup guide, `.env.example`, license check. Req: R12.1.
-- [ ] **P9.2** Architecture docs and diagrams. Req: R12.2.
-- [ ] **P9.3** Scenario and persona docs. 
-- [ ] **P9.4** Demo script, timed, and video plan under three minutes. Req: R12.3.
-- [ ] **P9.5** Judge phone number or outbound trigger [needs your account]. Req: R12.4.
-- [ ] **P9.6** Devpost text, safety and limitations statement. Req: R12.5.
-- [ ] **P9.7** Public-repo checklist (secret scan on history, license, no fixtures with real data).
-- [ ] **P9.G** Final review. STOP.
+- [x] **P9.1** README, setup guide, `.env.example`, license check. Req: R12.1. LICENSE restored to the full MIT text.
+- [x] **P9.2** Architecture docs and diagrams. Req: R12.2. `docs/architecture.md`.
+- [x] **P9.3** Scenario and persona docs. 
+- [ ] **P9.4** Demo script, timed, and video plan under three minutes. Req: R12.3. Script drafted (`docs/submission/demo-script.md`); recording needs P3.9 and a live call.
+- [ ] **P9.5** Judge phone number or outbound trigger [needs your account]. Req: R12.4. BLOCKED; plan in `docs/submission/judge-access.md`.
+- [ ] **P9.6** Devpost text, safety and limitations statement. Req: R12.5. Safety statement done (`docs/safety-and-limitations.md`); Devpost text drafted with placeholders for live results.
+- [x] **P9.7** Public-repo checklist (secret scan on history, license, no fixtures with real data). `docs/submission/public-repo-checklist.md`.
+- [ ] **P9.G** Final review. STOP. Offline items done 2026-12-29 (docs/implementation/phase-reports/phase-9.md); open until P3.9, the live tests and P9.4 to P9.6 are finished.
 
 ## Cross-phase dependencies
 

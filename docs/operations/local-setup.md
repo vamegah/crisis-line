@@ -4,7 +4,7 @@ Training simulation only. Not an emergency or crisis service.
 
 ## Requirements
 
-- Node 24 or later (developed on Node 26). See `.nvmrc`.
+- Node 26 or later (`engines` in `package.json`; the SQLite store uses the built-in `node:sqlite`). See `.nvmrc`.
 - On Windows PowerShell with script execution disabled, use `npm.cmd` instead of `npm`.
 
 ## Install and check
@@ -63,4 +63,5 @@ Each `create-user` prints a token once. Open `/dashboard` and paste it. Full com
 2. In Console, accept the Predictive and Generative AI/ML Features Addendum (Voice > Settings).
 3. Expose the server on a public https URL (for example a tunnel) and set `PUBLIC_BASE_URL` to exactly that URL. Set `TRUST_PROXY=true` behind a tunnel.
 4. Set the number's (or TwiML App's) Voice URL to `PUBLIC_BASE_URL/voice`, method POST.
-5. Call the number. You should hear the training notice, then each thing you say is repeated back.
+5. Make sure `content.lock.json` matches the content (`npm run admin -- verify-content`); startup fails otherwise.
+6. Call the number. You should hear the training notice and the consent question. With the offline stand-in model, Mara answers with fixed holding lines until the OpenAI adapter is added.

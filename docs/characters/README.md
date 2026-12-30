@@ -39,7 +39,8 @@ It never gets the previous character's undisclosed secrets. Full flow and limits
 
 ## Current limits
 
-- No real model provider is connected (open question Q2). The server runs with an offline stand-in that gives fixed holding lines and does not understand the caller. Tests use a scripted fake.
+- The provider is chosen (OpenAI, decision 0003), but the adapter is not built yet: it needs an API key and a check against OpenAI's current docs. Until then the server runs with an offline stand-in that gives fixed holding lines and does not understand the caller. Tests use a scripted fake.
+- Both characters use the default Conversation Relay voice. Separate voices are possible through persona voice settings once voices are checked against Twilio's list.
 - Persona consistency and dialogue quality depend on the real model and cannot be verified until one is connected.
 - Leak phrases are a deterministic backstop and can reject a harmless line (for example "No extension." from Mara). The caller then hears a fallback line.
 - Conversation history is kept in memory only, at most 20 turns, and is lost on restart.
