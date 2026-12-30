@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Logger } from 'pino';
 import { z } from 'zod';
+import type { Metrics } from '../observability/metrics.js';
 import type { RetentionService } from '../privacy/retention.js';
 import { SIMULATION_LABEL, type ReportService } from '../reports/service.js';
 import type { ScenarioRegistry } from '../scenarios/registry.js';
@@ -27,6 +28,9 @@ export interface DashboardApiDeps {
   /** `id@version` keys of published scenario versions (content lock). */
   publishedScenarios: ReadonlySet<string>;
   rateLimiter: FixedWindowRateLimiter;
+  metrics: Metrics;
+  /** Calls currently holding a concurrency slot in this process. */
+  activeCalls: () => number;
 }
 
 const IdParam = z.string().regex(/^[A-Za-z0-9._@-]{1,120}$/);
@@ -160,10 +164,14 @@ export function registerDashboardApi(app: FastifyInstance, deps: DashboardApiDep
         const p = principalOf(req);
         const id = param(req, 'traineeId');
         if (id === undefined) return send(reply, 404, { error: 'not_found' });
-        const r = await deps.retention.deleteTrainee(p.tenant, id, `user:${p.userId}`);
+        const r = await deps.retention.deleteTrainee(p.tenant, id, `user:${p.userId}`, req.id);
         if (!r.deleted) return send(reply, r.reason === 'not_found' ? 404 : 409, { error: r.reason });
         return send(reply, 200, { deleted: true, counts: r.counts });
       });
+
+      api.get('/metrics', { preHandler: guard('metrics.read') }, async (_req, reply) =>
+        send(reply, 200, { metrics: deps.metrics.snapshot(), activeCalls: deps.activeCalls() }),
+      );
 
       api.get('/audit', { preHandler: guard('audit.read') }, async (req, reply) => {
         const p = principalOf(req);

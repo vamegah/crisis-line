@@ -117,13 +117,13 @@ Dep: Phase 6 approved. Q3 answered.
 
 Dep: Phase 7 approved. LIVE parts need your credentials and approval.
 
-- [ ] **P8.1** Scripted end-to-end voice flows with fakes. Req: R10.4. 
-- [ ] **P8.2** Failure injection: model error, WS drop, duplicates, delays. Req: R10.4.
-- [ ] **P8.3** Latency instrumentation and measurement report with environment. Req: R10.2.
-- [ ] **P8.4** Rate limits, concurrency caps, abuse tests. Req: R10.3. Security: High.
-- [ ] **P8.5** Load test appropriate to the deployment. Report real numbers only.
-- [ ] **P8.6** LIVE: full call with interruption, handoff, scoring and dashboard. Req: R1 to R9.
-- [ ] **P8.G** Phase gate. STOP.
+- [x] **P8.1** Scripted end-to-end voice flows with fakes. Req: R10.4. 
+- [x] **P8.2** Failure injection: model error, WS drop, duplicates, delays. Req: R10.4.
+- [x] **P8.3** Latency instrumentation and measurement report with environment. Req: R10.2. Server-side only; end-to-end latency needs P8.6.
+- [x] **P8.4** Rate limits, concurrency caps, abuse tests. Req: R10.3. Security: High.
+- [x] **P8.5** Load test appropriate to the deployment. Report real numbers only.
+- [ ] **P8.6** LIVE: full call with interruption, handoff, scoring and dashboard. Req: R1 to R9. DEFERRED to the end (decision 0002).
+- [x] **P8.G** Phase gate. STOP. Passed 2026-12-29 on offline evidence (docs/implementation/phase-reports/phase-8.md). P8.6 deferred.
 
 ## Phase 9 — Submission (R12)
 

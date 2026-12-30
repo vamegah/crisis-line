@@ -1,4 +1,5 @@
 import type { IncomingMessage } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import type { Duplex } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
@@ -8,7 +9,8 @@ import type { ConsentService } from '../consent/service.js';
 import type { HandoffController } from '../handoffs/controller.js';
 import type { DialogueService } from '../simulation/dialogue-service.js';
 import { RelayConnection } from '../simulation/relay-connection.js';
-import type { SessionService, Timers } from '../simulation/session-service.js';
+import type { Metrics } from '../observability/metrics.js';
+import type { Clock, SessionService, Timers } from '../simulation/session-service.js';
 import type { TenantContext } from '../store/types.js';
 import { RELAY_WS_PATH } from './webhook.js';
 
@@ -29,6 +31,9 @@ export interface RelayWsDeps {
   handoffs: HandoffController;
   handoffEndDelayMs: number;
   consent: ConsentService;
+  metrics: Metrics;
+  maxCallDurationMs: number;
+  clock: Clock;
 }
 
 function reject(socket: Duplex, status: 403 | 404): void {
@@ -54,24 +59,32 @@ export function attachRelayWebSocket(app: FastifyInstance, deps: RelayWsDeps): W
     const sig = req.headers['x-twilio-signature'];
     const signature = typeof sig === 'string' ? sig : undefined;
     const matched = signatureUrls.findIndex((u) => deps.validator.isValid(signature, u, {}));
+    const upgradeLog = deps.logger.child({ correlationId: `upgrade-${randomUUID()}` });
     if (matched === -1) {
-      deps.logger.warn('relay websocket rejected: invalid or missing signature');
+      upgradeLog.warn('relay websocket rejected: invalid or missing signature');
       reject(socket, 403);
       return;
     }
     // Record which URL form Twilio signed, to close open question in integration-evidence.md.
-    deps.logger.info({ signatureUrlForm: matched === 0 ? 'wss' : 'https' }, 'relay websocket signature valid');
+    upgradeLog.info({ signatureUrlForm: matched === 0 ? 'wss' : 'https' }, 'relay websocket signature valid');
     wss.handleUpgrade(req, socket, head, (ws) => {
       wss.emit('connection', ws, req);
     });
   });
 
   wss.on('connection', (ws: WebSocket) => {
+    // Until `setup` names the session, the connection logs under its own correlation ID.
+    const connectionId = `ws-${randomUUID()}`;
+    const connLog = deps.logger.child({ correlationId: connectionId });
     const connection = new RelayConnection({
       tenant: deps.tenant,
       sessions: deps.sessions,
       dialogue: deps.dialogue,
       logger: deps.logger,
+      connectionId,
+      metrics: deps.metrics,
+      maxCallDurationMs: deps.maxCallDurationMs,
+      clock: deps.clock,
       timers: deps.timers,
       applicationReconnect: deps.applicationReconnect,
       safetyEndDelayMs: deps.safetyEndDelayMs,
@@ -93,25 +106,25 @@ export function attachRelayWebSocket(app: FastifyInstance, deps: RelayWsDeps): W
     let chain = Promise.resolve();
     ws.on('message', (data, isBinary) => {
       if (isBinary) {
-        deps.logger.warn('binary relay message ignored');
+        connLog.warn('binary relay message ignored');
         return;
       }
       const text = Buffer.isBuffer(data) ? data.toString('utf8') : Buffer.from(data as ArrayBuffer).toString('utf8');
       chain = chain
         .then(() => connection.handleRaw(text))
         .catch((err: unknown) => {
-          deps.logger.error({ err }, 'relay message handling failed');
+          connLog.error({ err }, 'relay message handling failed');
         });
     });
     ws.on('close', (code) => {
       chain = chain
         .then(() => connection.onClose(code))
         .catch((err: unknown) => {
-          deps.logger.error({ err }, 'relay close handling failed');
+          connLog.error({ err }, 'relay close handling failed');
         });
     });
     ws.on('error', (err) => {
-      deps.logger.warn({ err }, 'relay websocket error');
+      connLog.warn({ err }, 'relay websocket error');
     });
   });
 

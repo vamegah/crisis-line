@@ -2,12 +2,13 @@ import type { Logger } from 'pino';
 import { assessUtterance } from '../safety/detect.js';
 import { classifyConsentDigit, classifyConsentSpeech, type ConsentAnswer } from '../consent/consent.js';
 import type { ConsentService } from '../consent/service.js';
-import { CONSENT_DECLINED_MESSAGE, EMERGENCY_MESSAGE, STOP_MESSAGE } from '../safety/notices.js';
+import { systemMonotonic, type Metrics, type Monotonic } from '../observability/metrics.js';
+import { CONSENT_DECLINED_MESSAGE, EMERGENCY_MESSAGE, MAX_DURATION_MESSAGE, STOP_MESSAGE } from '../safety/notices.js';
 import type { SessionRecord, TenantContext } from '../store/types.js';
 import { parseInbound, serializeOutbound, type OutboundMessage, type PromptMessage } from '../voice/messages.js';
 import type { HandoffController } from '../handoffs/controller.js';
 import type { DialogueService } from './dialogue-service.js';
-import type { SessionService, Timers } from './session-service.js';
+import type { Clock, SessionService, Timers } from './session-service.js';
 
 /** Abstraction over the WebSocket so the protocol logic is testable without a socket. */
 export interface RelayTransport {
@@ -37,6 +38,13 @@ export interface RelayConnectionDeps {
    * asked, the session stays `pending`, and TranscriptService saves nothing.
    */
   consent?: ConsentService;
+  metrics?: Metrics;
+  monotonic?: Monotonic;
+  /** Correlation ID for log lines before `setup` names the session. */
+  connectionId?: string;
+  /** Ends the call this long after the session was created. 0 or unset disables it. Needs `clock`. */
+  maxCallDurationMs?: number;
+  clock?: Clock;
 }
 
 /** Handles one Conversation Relay WebSocket connection. */
@@ -48,6 +56,10 @@ export class RelayConnection {
   /** Set once the fiction is over; later caller speech hears this again. */
   private stoppedMessage: string | undefined;
   private handoffStarted = false;
+  private turnStart: number | undefined;
+  private turnKind = 'other';
+  private maxDurationTimer: unknown;
+  private readonly monotonic: Monotonic;
   /** True until the caller answers the transcript consent question (AC2.5). */
   private consentPending = false;
   private pendingHandoffId: string | undefined;
@@ -58,7 +70,8 @@ export class RelayConnection {
   private chain: Promise<void> = Promise.resolve();
 
   constructor(private readonly deps: RelayConnectionDeps) {
-    this.log = deps.logger;
+    this.log = deps.connectionId === undefined ? deps.logger : deps.logger.child({ correlationId: deps.connectionId });
+    this.monotonic = deps.monotonic ?? systemMonotonic;
   }
 
   get currentSessionId(): string | undefined {
@@ -90,6 +103,7 @@ export class RelayConnection {
       case 'interrupt':
         this.cancelSilence();
         this.deps.dialogue.noteInterrupted(this.session.id, msg.utteranceUntilInterrupt);
+        this.deps.metrics?.increment('interruptions');
         this.log.info({ durationUntilInterruptMs: msg.durationUntilInterruptMs }, 'caller interrupted playback');
         return;
       case 'dtmf':
@@ -130,6 +144,7 @@ export class RelayConnection {
     }
     if (result.handoffConnected === true) this.deps.handoffs.connected(session.id);
     this.consentPending = this.deps.consent !== undefined && session.consentStatus === 'pending';
+    this.armMaxDuration(session);
     this.log.info(
       { resumed: result.resumed, duplicate: result.duplicate, connectionCount: session.connectionCount },
       'relay connection attached',
@@ -141,6 +156,9 @@ export class RelayConnection {
     this.cancelSilence();
     this.silencePrompts = 0;
     if (this.endRequested) return;
+    // Latency clock starts now; the first text reply for this turn stops it (AC10.2).
+    this.turnStart = this.monotonic.now();
+    this.turnKind = 'other';
 
     // Log length only. Transcripts are not persisted before consent (decision Q5).
     this.log.info({ promptChars: msg.voicePrompt.length }, 'caller turn received');
@@ -149,6 +167,7 @@ export class RelayConnection {
     // No model or scenario call happens for these turns.
     const safety = assessUtterance(msg.voicePrompt);
     if (safety.kind === 'emergency') {
+      this.turnKind = 'safety';
       this.log.warn({ matched: safety.matched }, 'emergency indicator: stopping simulation');
       await this.deps.sessions.stop(this.deps.tenant, session.id, 'SAFETY_STOPPED', 'emergency_indicator');
       this.finish(EMERGENCY_MESSAGE, 'emergency_indicator');
@@ -156,10 +175,12 @@ export class RelayConnection {
     }
     if (this.stoppedMessage !== undefined) {
       // The fiction is over or handing over. Repeat the final message; never resume the character.
+      this.turnKind = 'stopped';
       this.send({ type: 'text', token: this.stoppedMessage, last: true, interruptible: false });
       return;
     }
     if (safety.kind === 'stop') {
+      this.turnKind = 'safety';
       this.log.info({ matched: safety.matched }, 'stop phrase: ending simulation');
       await this.deps.sessions.stop(this.deps.tenant, session.id, 'STOPPED_BY_TRAINEE', 'stop_phrase');
       this.finish(STOP_MESSAGE, 'stop_phrase');
@@ -167,6 +188,7 @@ export class RelayConnection {
     }
     if (this.consentPending) {
       // The first answer after the greeting is the consent answer, not a scenario turn.
+      this.turnKind = 'consent';
       await this.onConsentAnswer(session, 'voice', classifyConsentSpeech(msg.voicePrompt));
       return;
     }
@@ -177,11 +199,15 @@ export class RelayConnection {
     } catch (err) {
       // Engine or store failure: keep the call alive with a neutral line rather than silence.
       this.log.error({ err }, 'dialogue turn failed');
+      this.turnKind = 'error';
       this.send({ type: 'text', token: 'Sorry, give me a second. Say that again?', last: true });
       this.armSilence();
       return;
     }
     this.log.info({ kind: result.kind, endReason: result.endReason }, 'npc turn');
+    this.turnKind = result.kind;
+    if (result.kind === 'fallback' || result.kind === 'unavailable') this.deps.metrics?.increment('model_failures');
+    if (result.endReason === 'scenario_completed') this.deps.metrics?.increment('scenarios_completed');
     if (result.endReason !== undefined) {
       this.finish(result.speech, result.endReason);
       return;
@@ -217,7 +243,7 @@ export class RelayConnection {
       this.endTimer = undefined;
       this.endRequested = true;
       this.send({ type: 'end', handoffData: handoff.handoffData });
-      this.deps.handoffs.armTimeout(this.deps.tenant, session.id, handoff.handoffId);
+      this.deps.handoffs.armTimeout(this.deps.tenant, session, handoff.handoffId);
       this.log.info({ handoffId: handoff.handoffId }, 'relay session ended for handoff');
     }, this.deps.handoffEndDelayMs);
   }
@@ -290,6 +316,36 @@ export class RelayConnection {
   send(message: OutboundMessage): void {
     if (this.closed) return;
     this.deps.transport.send(serializeOutbound(message));
+    if (message.type === 'text' && this.turnStart !== undefined) {
+      const ms = this.monotonic.now() - this.turnStart;
+      this.turnStart = undefined;
+      this.deps.metrics?.recordTurnLatency(this.turnKind, ms);
+      this.log.info({ kind: this.turnKind, latencyMs: Math.round(ms * 100) / 100 }, 'turn latency');
+    }
+  }
+
+  /**
+   * Ends the call once it has lasted `maxCallDurationMs` since the session was created, across
+   * reconnects and handoffs (toll-fraud and abuse limit, decision 0007).
+   */
+  private armMaxDuration(session: SessionRecord): void {
+    const max = this.deps.maxCallDurationMs ?? 0;
+    const clock = this.deps.clock;
+    if (max <= 0 || !clock || this.maxDurationTimer !== undefined) return;
+    const remaining = Math.max(0, max - (clock.now().getTime() - Date.parse(session.createdAt)));
+    this.maxDurationTimer = this.deps.timers.setTimeout(() => {
+      this.maxDurationTimer = undefined;
+      this.chain = this.chain
+        .then(() => {
+          if (this.closed || this.endRequested || this.stoppedMessage !== undefined) return;
+          this.log.info({ maxCallDurationMs: max }, 'maximum call duration reached; ending call');
+          this.deps.metrics?.increment('calls_ended_max_duration');
+          this.finish(MAX_DURATION_MESSAGE, 'max_duration');
+        })
+        .catch((err: unknown) => {
+          this.log.error({ err }, 'max duration handling failed');
+        });
+    }, remaining);
   }
 
   /** Ends the Conversation Relay session and returns control to Twilio. */
@@ -307,6 +363,10 @@ export class RelayConnection {
   async onClose(code: number): Promise<void> {
     this.closed = true;
     this.cancelSilence();
+    if (this.maxDurationTimer !== undefined) {
+      this.deps.timers.clearTimeout(this.maxDurationTimer);
+      this.maxDurationTimer = undefined;
+    }
     if (this.endTimer !== undefined) {
       this.deps.timers.clearTimeout(this.endTimer);
       this.endTimer = undefined;
@@ -315,7 +375,7 @@ export class RelayConnection {
     if (this.handoffStarted && !this.endRequested && this.pendingHandoffId !== undefined) {
       // The socket closed before the handoff `end` was sent (for example the caller hung up).
       // The timeout ends the session if Twilio never reports back.
-      this.deps.handoffs.armTimeout(this.deps.tenant, this.session.id, this.pendingHandoffId);
+      this.deps.handoffs.armTimeout(this.deps.tenant, this.session, this.pendingHandoffId);
     }
     const expectedEnd = this.endRequested || code === 1000;
     await this.deps.sessions.connectionClosed(this.deps.tenant, this.session.id, {

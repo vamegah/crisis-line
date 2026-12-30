@@ -1,7 +1,9 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { Metrics } from './observability/metrics.js';
+import { CallLimiter } from './voice/call-limits.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import formbody from '@fastify/formbody';
-import Fastify, { type FastifyInstance, type RawServerDefault } from 'fastify';
+import Fastify, { LogController, type FastifyInstance, type RawServerDefault } from 'fastify';
 import type { Logger } from 'pino';
 import type { AppConfig } from './config/env.js';
 import { createTwilioSignatureValidator, type SignatureValidator } from './adapters/twilio/signature.js';
@@ -45,6 +47,7 @@ export interface AppDeps {
   timers?: Timers;
   newId?: () => string;
   validator?: SignatureValidator;
+  metrics?: Metrics;
 }
 
 export interface BuiltApp {
@@ -58,6 +61,8 @@ export interface BuiltApp {
   transcripts: TranscriptService;
   retention: RetentionService;
   scoring: ScoringService;
+  metrics: Metrics;
+  limiter: CallLimiter;
 }
 
 export class MissingDefaultScenarioError extends Error {
@@ -89,11 +94,26 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     loggerInstance: deps.logger,
     bodyLimit: BODY_LIMIT_BYTES,
     trustProxy: config.trustProxy,
-    // Never take request IDs from client headers.
+    // Never take request IDs from client headers. The request id is the request's correlation ID.
     requestIdHeader: false,
-    genReqId: () => randomUUID(),
+    genReqId: () => `req-${randomUUID()}`,
+    logController: new LogController({ requestIdLogLabel: 'correlationId' }),
   });
   await app.register(formbody);
+
+  const metrics = deps.metrics ?? new Metrics();
+  const limiter = new CallLimiter({
+    perCaller: config.callLimits.perCaller,
+    perTenant: config.callLimits.perTenant,
+    // A slot never outlives the longest possible call plus a margin, even if the end is missed.
+    staleAfterMs: (config.maxCallDurationMs > 0 ? config.maxCallDurationMs : 4 * 60 * 60 * 1000) + 5 * 60 * 1000,
+    clock,
+  });
+  // Counting key for concurrent calls. With the trainee secret it is the trainee caller key;
+  // otherwise an HMAC with a random per-process salt. Never the raw number.
+  const processSalt = randomBytes(32).toString('hex');
+  const callerKeyFor = (from: string | undefined): string | undefined =>
+    from === undefined ? undefined : callerKey(config.traineeKeySecret ?? processSalt, from);
 
   const scoring = new ScoringService({
     repo: deps.store,
@@ -111,8 +131,10 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     logger: deps.logger,
     reconnectGraceMs: config.reconnectGraceMs,
     defaultScenario: config.defaultScenario,
-    // Score every finished session. Failures are logged and never affect the call.
+    // Free the call slot and score every finished session. Failures are logged and never affect the call.
     onSessionEnded: (ctx, session) => {
+      limiter.release(session.id);
+      metrics.increment('sessions_ended');
       scoring.scoreSession(ctx, session.id, { reason: 'session_end' }).catch((err: unknown) => {
         deps.logger.error({ err, correlationId: session.correlationId, sessionId: session.id }, 'scoring failed');
       });
@@ -171,6 +193,8 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     scenarios: deps.registry,
     publishedScenarios: deps.publishedScenarios,
     rateLimiter: new FixedWindowRateLimiter(config.dashboardRateLimitPerMinute, 60_000, clock),
+    metrics,
+    activeCalls: () => limiter.active(tenant.tenantId),
   });
   registerDashboardUi(app);
   registerVoiceWebhook(app, {
@@ -186,6 +210,9 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
       return persona?.voice ?? {};
     },
     traineeFor,
+    limiter,
+    callerKeyFor,
+    metrics,
   });
   attachRelayWebSocket(app, {
     wssUrl: websocketUrl(config),
@@ -202,6 +229,9 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     handoffs,
     handoffEndDelayMs: config.handoffEndDelayMs,
     consent,
+    metrics,
+    maxCallDurationMs: config.maxCallDurationMs,
+    clock,
   });
 
   if (config.purgeIntervalMs > 0) {
@@ -214,5 +244,5 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   if (secret === undefined) deps.logger.warn('TRAINEE_KEY_SECRET not set: calls are not linked to trainees');
 
   deps.logger.info({ model: deps.model.name }, 'dialogue model configured');
-  return { app, sessions, scenarios, dialogue, memory, handoffs, consent, transcripts, retention, scoring };
+  return { app, sessions, scenarios, dialogue, memory, handoffs, consent, transcripts, retention, scoring, metrics, limiter };
 }

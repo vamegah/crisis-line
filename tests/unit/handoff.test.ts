@@ -344,7 +344,7 @@ describe('HandoffController (P4.2, P4.3, AC6.1, AC6.4)', () => {
   it('times out a handoff that never completes', async () => {
     const s = await setup();
     const h = await pending(s);
-    s.handoffs.armTimeout(T, s.session.id, h.handoffId);
+    s.handoffs.armTimeout(T, s.session, h.handoffId);
     s.timers.runAll();
     await waitFor(async () => (await s.status()) === 'ENDED');
     expect((await s.repo.findById(T, s.session.id))?.endReason).toBe('handoff_timeout');

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Logger } from 'pino';
 import type { Clock, Timers } from '../simulation/session-service.js';
 import { isTerminal } from '../simulation/lifecycle.js';
@@ -34,6 +35,7 @@ export class RetentionService {
   async purge(ctx: TenantContext, actor = 'system:retention'): Promise<PurgeCounts | undefined> {
     const policy = this.deps.policyFor(ctx);
     if (!policy) return undefined;
+    const correlationId = `job-retention-${randomUUID()}`;
     const now = this.deps.clock.now();
     const iso = (days: number) => new Date(now.getTime() - days * DAY_MS).toISOString();
     const counts = await this.deps.repo.purgeExpired(ctx, {
@@ -46,10 +48,10 @@ export class RetentionService {
       action: 'retention.purge',
       target: `tenant:${ctx.tenantId}`,
       details: JSON.stringify({ ...counts, ...policy }),
-      correlationId: undefined,
+      correlationId,
       at: now.toISOString(),
     });
-    this.deps.logger.info({ tenantId: ctx.tenantId, ...counts }, 'retention purge finished');
+    this.deps.logger.info({ correlationId, tenantId: ctx.tenantId, ...counts }, 'retention purge finished');
     return counts;
   }
 
@@ -57,7 +59,12 @@ export class RetentionService {
    * Deletes a trainee and everything recorded for their sessions. Refused while one of their
    * sessions is still live, so a running call cannot write into deleted records.
    */
-  async deleteTrainee(ctx: TenantContext, traineeId: string, actor: string): Promise<TraineeDeletionResult> {
+  async deleteTrainee(
+    ctx: TenantContext,
+    traineeId: string,
+    actor: string,
+    correlationId = `job-deletion-${randomUUID()}`,
+  ): Promise<TraineeDeletionResult> {
     const trainee = await this.deps.repo.findTrainee(ctx, traineeId);
     if (!trainee) return { deleted: false, reason: 'not_found' };
     const sessions = await this.deps.repo.listSessionsByTrainee(ctx, traineeId);
@@ -68,10 +75,10 @@ export class RetentionService {
       action: 'trainee.deleted',
       target: `trainee:${traineeId}`,
       details: JSON.stringify(counts),
-      correlationId: undefined,
+      correlationId,
       at: this.deps.clock.now().toISOString(),
     });
-    this.deps.logger.info({ traineeId, ...counts }, 'trainee deleted');
+    this.deps.logger.info({ correlationId, traineeId, ...counts }, 'trainee deleted');
     return { deleted: true, counts };
   }
 
@@ -82,7 +89,7 @@ export class RetentionService {
     const run = () => {
       this.purge(ctx)
         .catch((err: unknown) => {
-          this.deps.logger.error({ err }, 'retention purge failed');
+          this.deps.logger.error({ err, correlationId: `job-retention-${randomUUID()}` }, 'retention purge failed');
         })
         .finally(() => {
           if (!stopped) handle = timers.setTimeout(run, intervalMs);

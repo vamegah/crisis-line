@@ -70,7 +70,7 @@ export class HandoffController {
     const npc = await scenarios.apply(ctx, session, { type: 'npc_turn' });
     memory.append(session.id, { speaker: 'trainee', text: utterance });
     memory.append(session.id, { speaker: 'npc', text: line, characterId: from });
-    await this.deps.transcripts.record(ctx, session.id, [
+    await this.deps.transcripts.record(ctx, session, [
       { turnId: `T${String(before.state.lastSeq)}`, speaker: 'trainee', text: utterance },
       { turnId: `N${String(npc.state.lastSeq)}`, speaker: 'npc', characterId: from, text: line },
     ]);
@@ -86,12 +86,13 @@ export class HandoffController {
   }
 
   /** Starts the timeout once the Relay `end` has been sent. */
-  armTimeout(ctx: TenantContext, sessionId: string, handoffId: string): void {
+  armTimeout(ctx: TenantContext, session: Pick<SessionRecord, 'id' | 'correlationId'>, handoffId: string): void {
+    const sessionId = session.id;
     this.cancel(sessionId);
     const handle = this.deps.timers.setTimeout(() => {
       this.timers.delete(sessionId);
       this.expire(ctx, sessionId, handoffId).catch((err: unknown) => {
-        this.deps.logger.error({ err, sessionId }, 'handoff timeout handling failed');
+        this.deps.logger.error({ err, correlationId: session.correlationId, sessionId }, 'handoff timeout handling failed');
       });
     }, this.deps.timeoutMs);
     this.timers.set(sessionId, handle);
@@ -142,11 +143,11 @@ export class HandoffController {
     const persona = this.persona(session, pending.to);
     this.deps.memory.append(session.id, { speaker: 'npc', text: persona.handoff.greeting, characterId: pending.to });
     // The greeting is spoken by TwiML, not counted as an engine turn; `G<seq>` marks it.
-    await this.deps.transcripts.record(ctx, session.id, [
+    await this.deps.transcripts.record(ctx, session, [
       { turnId: `G${String(done.state.lastSeq)}`, speaker: 'npc', characterId: pending.to, text: persona.handoff.greeting },
     ]);
     // Keep waiting for the new Relay session to attach.
-    this.armTimeout(ctx, session.id, pending.handoffId);
+    this.armTimeout(ctx, session, pending.handoffId);
     log.info({ handoffId: pending.handoffId, to: pending.to }, 'handoff completed; connecting next character');
     return { kind: 'connect', session, persona, greeting: persona.handoff.greeting };
   }
