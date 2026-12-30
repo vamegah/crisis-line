@@ -10,3 +10,12 @@ th, td { border: 1px solid #ccc; padding: 0.35rem 0.5rem; text-align: left; vert
 .tag { display: inline-block; padding: 0 0.4rem; border: 1px solid #8a1c1c; color: #8a1c1c; font-size: 0.8rem; font-weight: 700; }
 .turn-trainee { background: #eef4ff; }
 .turn-npc { background: #fff6ee; }
+/* G11 draft editor */
+.field { display: flex; flex-direction: column; margin: 0.4rem 0; }
+.field label { font-weight: 600; font-size: 0.9rem; }
+.field textarea, .field input, textarea.json { font-family: inherit; font-size: 0.9rem; padding: 0.3rem; }
+textarea.json { font-family: ui-monospace, monospace; width: 100%; min-height: 24rem; }
+fieldset { margin: 0.75rem 0; background: #fff; }
+.warning { color: #7a5200; }
+.tabs { display: flex; gap: 0.25rem; margin: 0.5rem 0; flex-wrap: wrap; }
+.tabs button[aria-pressed='true'] { font-weight: 700; }

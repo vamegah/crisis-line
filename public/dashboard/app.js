@@ -176,6 +176,223 @@ async function createAssignment() {
   return show(denied(status));
 }
 
+// G11: scenario drafts (decision 0012). Personas are edited with a form; the scenario and the
+// rubric as JSON. Every save is checked on the server with the same rules as startup. Drafts
+// never reach calls: an operator exports them with the CLI, publishes and commits.
+const PERSONA_TEXT = [
+  ['name', 'Name (must match the scenario character)'],
+  ['fictionalIdentity', 'Fictional identity'],
+  ['emotionalPresentation', 'Emotional presentation'],
+];
+const PERSONA_LISTS = [
+  ['speakingStyle', 'Speaking style'],
+  ['traits', 'Traits'],
+  ['motivations', 'Motivations'],
+  ['concerns', 'Concerns'],
+  ['communicationPreferences', 'Communication preferences'],
+  ['goals', 'Goals'],
+  ['constraints', 'Constraints (rules the character must follow)'],
+  ['fallbackLines', 'Fallback lines (at least 3)'],
+  ['clarificationLines', 'Clarification lines (at least 2)'],
+  ['silenceLines', 'Silence lines (at least 2)'],
+];
+const PERSONA_NESTED = [
+  ['closingLines', 'success', 'Closing line: success'],
+  ['closingLines', 'partial', 'Closing line: partial'],
+  ['closingLines', 'failure', 'Closing line: failure'],
+  ['handoff', 'bridgeLine', 'Handoff: line before handing over'],
+  ['handoff', 'greeting', 'Handoff: greeting when taking over'],
+];
+
+function blankPersonaFor(scenario, character) {
+  return {
+    schemaVersion: 1,
+    id: character.id,
+    scenarioId: scenario.id,
+    scenarioVersion: scenario.version,
+    name: character.name,
+    fictionalIdentity: `${character.name}, a fictional character. Replace this description.`,
+    voice: {},
+    speakingStyle: ['Short, plain sentences.'],
+    traits: ['calm'],
+    motivations: ['resolve the situation'],
+    concerns: ['being misunderstood'],
+    emotionalPresentation: 'Calm at first; reacts to how the caller treats them.',
+    communicationPreferences: ['prefers direct questions'],
+    goals: ['reach an agreement'],
+    constraints: ['Never threaten anyone or mention violence.', 'Never mention real companies, people or places.'],
+    fallbackLines: ['Go on.', 'I am listening.', 'What do you want to say?'],
+    clarificationLines: ['Sorry, say that again?', 'I did not catch that.'],
+    silenceLines: ['Are you still there?', 'I am waiting.'],
+    closingLines: { success: 'All right. We have a deal.', partial: 'Fine, for now.', failure: 'We are done here.' },
+    handoff: { bridgeLine: 'Hold on, I will pass you over.', refusalLines: ['There is no one else to talk to.'], greeting: `${character.name} here. Go ahead.` },
+    maxSpeechChars: 260,
+  };
+}
+
+function field(label, control) {
+  const id = `f-${Math.random().toString(36).slice(2)}`;
+  control.id = id;
+  return el('div', { class: 'field' }, el('label', { for: id }, label), control);
+}
+const textInput = (value, key) => el('input', { type: 'text', 'data-key': key, value: value ?? '' });
+const listInput = (value, key) => el('textarea', { 'data-key': key, 'data-list': 'true', rows: 3 }, (Array.isArray(value) ? value : []).join('\n'));
+
+function personaForm(p, index) {
+  const set = el('fieldset', { 'data-persona': index }, el('legend', {}, `Persona: ${p.id ?? '(no id)'}`));
+  for (const [k, label] of PERSONA_TEXT) set.append(field(label, textInput(p[k], k)));
+  for (const [k, label] of PERSONA_LISTS) set.append(field(`${label}, one per line`, listInput(p[k], k)));
+  for (const [group, k, label] of PERSONA_NESTED) set.append(field(label, textInput(p[group]?.[k], `${group}.${k}`)));
+  set.append(field('Handoff: refusal lines, one per line', listInput(p.handoff?.refusalLines, 'handoff.refusalLines')));
+  set.append(field('Longest spoken reply in characters (80 to 600)', el('input', { type: 'number', min: 80, max: 600, 'data-key': 'maxSpeechChars', value: p.maxSpeechChars ?? 260 })));
+  const provider = el('select', { 'data-key': 'voice.ttsProvider' }, ...['', 'Google', 'Amazon', 'ElevenLabs'].map((v) => {
+    const o = el('option', { value: v }, v === '' ? 'default' : v);
+    if ((p.voice?.ttsProvider ?? '') === v) o.selected = true;
+    return o;
+  }));
+  set.append(field('Voice provider', provider), field('Voice id (from Twilio\'s voice list)', textInput(p.voice?.voice, 'voice.voice')), field('Voice language', textInput(p.voice?.language, 'voice.language')));
+  set.append(el('button', { type: 'button', onclick: () => set.remove() }, 'Remove this persona'));
+  set.dataset.base = JSON.stringify({ schemaVersion: p.schemaVersion ?? 1, id: p.id, scenarioId: p.scenarioId, scenarioVersion: p.scenarioVersion });
+  return set;
+}
+
+function readPersona(set, scenario) {
+  const p = { ...JSON.parse(set.dataset.base), closingLines: {}, handoff: {}, voice: {} };
+  if (scenario && typeof scenario === 'object') {
+    p.scenarioId = scenario.id;
+    p.scenarioVersion = scenario.version;
+  }
+  for (const c of set.querySelectorAll('[data-key]')) {
+    const key = c.getAttribute('data-key');
+    let value = c.getAttribute('data-list') ? c.value.split('\n').map((s) => s.trim()).filter((s) => s.length > 0) : c.value.trim();
+    if (key === 'maxSpeechChars') value = Number(value);
+    const [group, sub] = key.split('.');
+    if (sub === undefined) p[group] = value;
+    else if (!(group === 'voice' && value === '')) p[group][sub] = value;
+  }
+  return p;
+}
+
+async function draftsView(message) {
+  const { status, body } = await api('/drafts');
+  if (status !== 200) return show(denied(status));
+  const rows = body.drafts.map((d) =>
+    el(
+      'tr',
+      {},
+      el('td', {}, el('button', { type: 'button', onclick: () => void draftEditor(d.id) }, `${d.scenarioId || '(no id)'}@${d.scenarioVersion || '?'}`)),
+      ...[d.title, d.status, d.revision, d.updatedBy, d.updatedAt].map((x) => el('td', {}, x)),
+    ),
+  );
+  const parts = [
+    el('h2', {}, 'Scenario drafts'),
+    el('p', { class: 'hint' }, 'Drafts are never used by calls. When a draft has no problems, an administrator exports it with the command line, publishes it and commits the files.'),
+    message ? el('p', { role: 'status' }, message) : '',
+    body.drafts.length === 0 ? el('p', {}, 'No drafts yet.') : table(['Scenario version', 'Title', 'State', 'Revision', 'Last saved by', 'Saved at'], rows),
+    el('h3', {}, 'New draft'),
+    el('button', { type: 'button', onclick: () => void newDraft({ template: 'blank' }) }, 'Start from the starter template'),
+  ];
+  const scenarios = await api('/scenarios');
+  if (scenarios.status === 200) {
+    const select = el('select', { id: 'draft-from' }, ...scenarios.body.scenarios.filter((s) => s.published).map((s) => el('option', { value: `${s.id}@${s.version}` }, `${s.title} (${s.version})`)));
+    parts.push(
+      el('p', {}, 'Or start from a published version:'),
+      field('Published version', select),
+      field('New version number (for example 1.1.0)', el('input', { id: 'draft-version', type: 'text', autocomplete: 'off' })),
+      el('button', { type: 'button', onclick: () => void newDraft({ from: $('draft-from').value, version: $('draft-version').value.trim() }) }, 'Copy as new draft'),
+    );
+  }
+  show(...parts);
+}
+
+async function newDraft(input) {
+  const { status, body } = await api('/drafts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) });
+  if (status === 201) return draftEditor(body.draft.id, body);
+  if (status === 400) return draftsView(`Not created: ${(body.issues ?? []).join('; ')}`);
+  return show(denied(status));
+}
+
+function checkList(check) {
+  const items = [
+    ...check.issues.map((i) => el('li', { class: 'error' }, `Problem: ${i}`)),
+    ...check.warnings.map((w) => el('li', { class: 'warning' }, `Warning: ${w}`)),
+  ];
+  return [
+    el('p', { role: 'status' }, check.valid ? 'No problems. This draft can be exported.' : `${check.issues.length} problem(s) to fix before export.`),
+    items.length === 0 ? '' : el('ul', {}, ...items),
+  ];
+}
+
+async function draftEditor(id, loaded, message) {
+  const res = loaded ?? (await api(`/drafts/${encodeURIComponent(id)}`)).body;
+  if (!res.draft) return show(denied(404));
+  const { draft, check } = res;
+  const scenarioArea = el('textarea', { class: 'json', 'aria-label': 'Scenario JSON' }, JSON.stringify(draft.content.scenario, null, 2));
+  const rubricArea = el('textarea', { class: 'json', 'aria-label': 'Rubric JSON (optional)' }, draft.content.rubric === undefined ? '' : JSON.stringify(draft.content.rubric, null, 2));
+  const personaBox = el('div', {}, ...draft.content.personas.map((p, i) => personaForm(p, i)));
+  const sections = {
+    personas: el('section', {}, personaBox, el('button', { type: 'button', onclick: () => addMissingPersonas() }, 'Add personas for characters that have none')),
+    scenario: el('section', { hidden: '' }, el('p', { class: 'hint' }, 'Scenario definition: characters, facts, rules, stages and outcomes.'), scenarioArea),
+    rubric: el('section', { hidden: '' }, el('p', { class: 'hint' }, 'Optional. Leave empty if the draft has no rubric of its own.'), rubricArea),
+  };
+  const tabs = el('div', { class: 'tabs', role: 'group', 'aria-label': 'Draft parts' });
+  for (const [key, label] of [['personas', 'Personas'], ['scenario', 'Scenario'], ['rubric', 'Rubric']]) {
+    tabs.append(
+      el('button', {
+        type: 'button',
+        'aria-pressed': key === 'personas' ? 'true' : 'false',
+        onclick: (e) => {
+          for (const [k, s] of Object.entries(sections)) s.hidden = k !== key;
+          for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-pressed', b === e.currentTarget ? 'true' : 'false');
+        },
+      }, label),
+    );
+  }
+  const status = el('div', {}, ...(message ? [el('p', { role: 'status' }, message)] : []), ...checkList(check));
+
+  const parseJson = (area, label, optional) => {
+    if (optional && area.value.trim() === '') return { ok: true, value: undefined };
+    try {
+      return { ok: true, value: JSON.parse(area.value) };
+    } catch (e) {
+      return { ok: false, error: `${label} is not valid JSON: ${e.message}` };
+    }
+  };
+  function addMissingPersonas() {
+    const s = parseJson(scenarioArea, 'Scenario');
+    if (!s.ok || !Array.isArray(s.value?.characters)) return status.replaceChildren(el('p', { class: 'error' }, s.error ?? 'The scenario has no characters list.'));
+    const have = new Set([...personaBox.querySelectorAll('fieldset')].map((f) => JSON.parse(f.dataset.base).id));
+    for (const c of s.value.characters) if (!have.has(c.id)) personaBox.append(personaForm(blankPersonaFor(s.value, c), personaBox.children.length));
+  }
+  async function save() {
+    const s = parseJson(scenarioArea, 'Scenario');
+    const r = parseJson(rubricArea, 'Rubric', true);
+    if (!s.ok || !r.ok) return status.replaceChildren(el('p', { class: 'error' }, s.error ?? r.error));
+    const content = { scenario: s.value, personas: [...personaBox.querySelectorAll('fieldset')].map((f) => readPersona(f, s.value)) };
+    if (r.value !== undefined) content.rubric = r.value;
+    const out = await api(`/drafts/${encodeURIComponent(draft.id)}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ revision: draft.revision, content }) });
+    if (out.status === 200) return draftEditor(draft.id, out.body, `Saved as revision ${out.body.draft.revision}.`);
+    if (out.status === 409) return status.replaceChildren(el('p', { class: 'error' }, 'Someone else saved this draft after you opened it. Copy your changes, reload the draft and apply them again.'));
+    if (out.status === 400) return status.replaceChildren(el('p', { class: 'error' }, `Not saved: ${(out.body.issues ?? []).join('; ')}`));
+    if (out.status === 413) return status.replaceChildren(el('p', { class: 'error' }, 'Not saved: the draft is larger than 256 KB.'));
+    return show(denied(out.status));
+  }
+  async function remove() {
+    const out = await api(`/drafts/${encodeURIComponent(draft.id)}`, { method: 'DELETE' });
+    return out.status === 200 ? draftsView('Draft deleted.') : show(denied(out.status));
+  }
+
+  show(
+    el('h2', {}, `Draft ${draft.content.scenario?.id ?? ''}@${draft.content.scenario?.version ?? ''}`),
+    el('p', { class: 'hint' }, `Revision ${draft.revision}, ${draft.status}. Last saved by ${draft.updatedBy} at ${draft.updatedAt}.`),
+    status,
+    tabs,
+    ...Object.values(sections),
+    el('p', {}, el('button', { type: 'button', onclick: () => void save() }, 'Check and save'), ' ', el('button', { type: 'button', onclick: () => void draftsView() }, 'Back to drafts'), ' ', el('button', { type: 'button', onclick: () => void remove() }, 'Delete draft')),
+    el('p', { class: 'hint' }, `To export: npm run admin -- export-draft --draft ${draft.id} (with --tenant for other tenants).`),
+  );
+}
+
 function signOut(message) {
   sessionStorage.removeItem(TOKEN_KEY);
   $('app').hidden = true;
@@ -201,7 +418,7 @@ document.addEventListener('DOMContentLoaded', () => {
     void start().catch(() => undefined);
   });
   $('logout').addEventListener('click', () => signOut());
-  const views = { sessions: sessionsView, cohort: cohortView, assignments: () => assignmentsView(), scenarios: scenariosView };
+  const views = { sessions: sessionsView, cohort: cohortView, assignments: () => assignmentsView(), scenarios: scenariosView, drafts: () => draftsView() };
   for (const b of document.querySelectorAll('nav [data-view]')) {
     b.addEventListener('click', () => void views[b.getAttribute('data-view')]().catch(() => undefined));
   }

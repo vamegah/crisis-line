@@ -30,6 +30,7 @@ import type { Store, TenantContext } from './store/types.js';
 import { registerHealthRoutes } from './voice/health.js';
 import { FailureCounter, FixedWindowRateLimiter } from './voice/rate-limit.js';
 import { AssignmentService } from './assignments/service.js';
+import { AuthoringService } from './authoring/service.js';
 import { CallSetup } from './voice/call-setup.js';
 import { TenantDirectory, type MenuEntry } from './tenancy/directory.js';
 import { registerVoiceWebhook, websocketUrl } from './voice/webhook.js';
@@ -290,6 +291,15 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     activeCalls: (tenantId) => limiter.active(tenantId),
     recentAlerts: () => alerter.recent(),
     tenants,
+    authoring: new AuthoringService({
+      store,
+      registry: deps.registry,
+      personas: deps.personas,
+      rubrics: deps.rubrics,
+      publishedScenarios: deps.publishedScenarios,
+      clock,
+      newId,
+    }),
   });
   registerDashboardUi(app);
   registerVoiceWebhook(app, {

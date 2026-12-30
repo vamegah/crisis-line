@@ -3,6 +3,8 @@ import type { Logger } from 'pino';
 import { z } from 'zod';
 import type { AssignmentService } from '../assignments/service.js';
 import type { TenantDirectory } from '../tenancy/directory.js';
+import { DraftContentSchema } from '../authoring/draft.js';
+import type { AuthoringService, DraftResult } from '../authoring/service.js';
 import type { AlertRecord } from '../observability/alerts.js';
 import type { Metrics } from '../observability/metrics.js';
 import type { RetentionService } from '../privacy/retention.js';
@@ -40,9 +42,16 @@ export interface DashboardApiDeps {
   recentAlerts: () => AlertRecord[];
   /** G10: effective settings for `GET /api/tenant`. */
   tenants: TenantDirectory;
+  /** G11: scenario drafts. */
+  authoring: AuthoringService;
 }
 
 const IdParam = z.string().regex(/^[A-Za-z0-9._@-]{1,120}$/);
+const CreateDraftBody = z.union([
+  z.strictObject({ from: z.string().regex(/^[a-z0-9-]{1,80}@\d+\.\d+\.\d+$/, 'must be id@version'), version: z.string().regex(/^\d+\.\d+\.\d+$/) }),
+  z.strictObject({ template: z.literal('blank') }),
+]);
+const UpdateDraftBody = z.strictObject({ revision: z.number().int().min(1), content: DraftContentSchema });
 const AssignmentBody = z.strictObject({
   cohortId: z.string().regex(/^[A-Za-z0-9._-]{1,120}$/),
   scenario: z.string().regex(/^[a-z0-9-]{1,80}@\d+\.\d+\.\d+$/, 'must be id@version'),
@@ -213,6 +222,55 @@ export function registerDashboardApi(app: FastifyInstance, deps: DashboardApiDep
           recentAlerts: deps.recentAlerts(),
         }),
       );
+
+      // G11 drafts (decision 0012). Saved with problems; export is a CLI step.
+      const draftView = (r: Extract<DraftResult, { ok: true }>) => ({
+        draft: {
+          id: r.draft.id,
+          revision: r.draft.revision,
+          status: r.draft.status,
+          updatedBy: r.draft.updatedBy,
+          updatedAt: r.draft.updatedAt,
+          exportedAt: r.draft.exportedAt,
+          content: r.content,
+        },
+        check: r.check,
+      });
+      const draftFailure = (reply: FastifyReply, r: Exclude<DraftResult, { ok: true }>) =>
+        r.error === 'invalid' ? send(reply, 400, { error: 'invalid', issues: r.issues }) : send(reply, r.error === 'conflict' ? 409 : 404, { error: r.error });
+
+      api.get('/drafts', { preHandler: guard('drafts.read') }, async (req, reply) =>
+        send(reply, 200, { drafts: await deps.authoring.list(principalOf(req)) }),
+      );
+
+      api.post('/drafts', { preHandler: guard('drafts.write') }, async (req, reply) => {
+        const body = CreateDraftBody.safeParse(req.body);
+        if (!body.success) return send(reply, 400, { error: 'invalid', issues: body.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`) });
+        const r = await deps.authoring.create(principalOf(req), body.data);
+        return r.ok ? send(reply, 201, draftView(r)) : draftFailure(reply, r);
+      });
+
+      api.get('/drafts/:id', { preHandler: guard('drafts.read') }, async (req, reply) => {
+        const id = param(req, 'id');
+        if (id === undefined) return send(reply, 404, { error: 'not_found' });
+        const r = await deps.authoring.get(principalOf(req), id);
+        return r.ok ? send(reply, 200, draftView(r)) : draftFailure(reply, r);
+      });
+
+      api.put('/drafts/:id', { preHandler: guard('drafts.write'), bodyLimit: VALIDATE_BODY_LIMIT }, async (req, reply) => {
+        const id = param(req, 'id');
+        if (id === undefined) return send(reply, 404, { error: 'not_found' });
+        const body = UpdateDraftBody.safeParse(req.body);
+        if (!body.success) return send(reply, 400, { error: 'invalid', issues: body.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`) });
+        const r = await deps.authoring.update(principalOf(req), id, body.data.revision, body.data.content);
+        return r.ok ? send(reply, 200, draftView(r)) : draftFailure(reply, r);
+      });
+
+      api.delete('/drafts/:id', { preHandler: guard('drafts.write') }, async (req, reply) => {
+        const id = param(req, 'id');
+        const ok = id !== undefined && (await deps.authoring.remove(principalOf(req), id));
+        return ok ? send(reply, 200, { deleted: true }) : send(reply, 404, { error: 'not_found' });
+      });
 
       // G10: the caller's own tenant only; settings are changed with the CLI (decision 0006).
       api.get('/tenant', { preHandler: guard('tenant.read') }, async (req, reply) => {

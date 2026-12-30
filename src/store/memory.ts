@@ -10,6 +10,8 @@ import {
   type TenantRecord,
   type TenantSettings,
   type PhoneNumberRecord,
+  type DraftRecord,
+  type DraftUpdateResult,
   type CohortRecord,
   type TokenRecord,
   type UserRecord,
@@ -53,6 +55,7 @@ export class InMemorySessionRepository implements Store {
   private readonly assignments = new Map<string, AssignmentRecord[]>(); // key: tenant
   private readonly tenants = new Map<string, TenantRecord>(); // key: id
   private readonly numbers = new Map<string, PhoneNumberRecord>(); // key: number
+  private readonly drafts = new Map<string, DraftRecord>(); // key: tenant|id
   private available = true;
 
   /** Test hook: simulate the store going down. */
@@ -243,6 +246,56 @@ export class InMemorySessionRepository implements Store {
     this.check();
     for (const s of this.sessions.values()) if (s.callSid === callSid) return Promise.resolve(s.tenantId);
     return Promise.resolve(undefined);
+  }
+
+  createDraft(ctx: TenantContext, draft: DraftRecord): Promise<void> {
+    this.check();
+    const key = `${ctx.tenantId}|${draft.id}`;
+    if (this.drafts.has(key)) return Promise.reject(new Error('duplicate draft id'));
+    this.drafts.set(key, { ...draft });
+    return Promise.resolve();
+  }
+
+  getDraft(ctx: TenantContext, id: string): Promise<DraftRecord | undefined> {
+    this.check();
+    const d = this.drafts.get(`${ctx.tenantId}|${id}`);
+    return Promise.resolve(d ? { ...d } : undefined);
+  }
+
+  listDrafts(ctx: TenantContext): Promise<DraftRecord[]> {
+    this.check();
+    const out = [...this.drafts.entries()].filter(([k]) => k.startsWith(`${ctx.tenantId}|`)).map(([, d]) => ({ ...d }));
+    return Promise.resolve(out.sort((a, b) => (a.updatedAt === b.updatedAt ? (a.id < b.id ? 1 : -1) : a.updatedAt < b.updatedAt ? 1 : -1)));
+  }
+
+  updateDraft(
+    ctx: TenantContext,
+    id: string,
+    expectedRevision: number,
+    patch: { scenarioId: string; scenarioVersion: string; content: string; updatedBy: string; updatedAt: string },
+  ): Promise<DraftUpdateResult> {
+    this.check();
+    const key = `${ctx.tenantId}|${id}`;
+    const d = this.drafts.get(key);
+    if (!d) return Promise.resolve({ ok: false, reason: 'not_found' });
+    if (d.revision !== expectedRevision) return Promise.resolve({ ok: false, reason: 'conflict' });
+    const next: DraftRecord = { ...d, ...patch, revision: d.revision + 1 };
+    this.drafts.set(key, next);
+    return Promise.resolve({ ok: true, draft: { ...next } });
+  }
+
+  markDraftExported(ctx: TenantContext, id: string, at: string): Promise<boolean> {
+    this.check();
+    const key = `${ctx.tenantId}|${id}`;
+    const d = this.drafts.get(key);
+    if (!d) return Promise.resolve(false);
+    this.drafts.set(key, { ...d, status: 'exported', exportedAt: at });
+    return Promise.resolve(true);
+  }
+
+  deleteDraft(ctx: TenantContext, id: string): Promise<boolean> {
+    this.check();
+    return Promise.resolve(this.drafts.delete(`${ctx.tenantId}|${id}`));
   }
 
   appendEvent(ctx: TenantContext, event: Omit<LifecycleEvent, 'seq' | 'tenantId'>): Promise<LifecycleEvent> {

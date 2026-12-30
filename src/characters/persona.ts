@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import type { ScenarioRegistry } from '../scenarios/registry.js';
+import type { ScenarioDefinition } from '../scenarios/schema.js';
 
 /**
  * Persona sheet (requirements R5, AC5.1). Structured data, not free prose, so behavior is
@@ -77,26 +78,42 @@ export class PersonaRegistry {
  * Loads every `*.json` persona and checks that each scenario character has exactly one persona
  * and each persona belongs to a loaded scenario character. Any problem fails the load.
  */
+/** Schema problems of one raw persona, as `path: message`. Empty means it parsed. */
+export function parsePersona(raw: unknown): { persona: Persona; issues: [] } | { persona: undefined; issues: string[] } {
+  const parsed = PersonaSchema.safeParse(raw);
+  if (parsed.success) return { persona: parsed.data, issues: [] };
+  return { persona: undefined, issues: parsed.error.issues.map((i) => `${i.path.map(String).join('.') || '(root)'}: ${i.message}`) };
+}
+
+/**
+ * Checks a parsed persona against its scenario: the scenario is loaded, the persona is one of
+ * its characters, and the name matches. Shared by the loader and draft checks (G11).
+ */
+export function personaScenarioIssues(p: Persona, def: ScenarioDefinition | undefined): string[] {
+  if (!def) return [`scenario ${p.scenarioId}@${p.scenarioVersion} is not loaded`];
+  const character = def.characters.find((c) => c.id === p.id);
+  if (!character) return [`"${p.id}" is not a character in that scenario`];
+  if (character.name !== p.name) return ['name does not match the scenario'];
+  return [];
+}
+
 export function loadPersonaDirectory(scenarios: ScenarioRegistry, dir: string = DEFAULT_PERSONA_DIR): PersonaRegistry {
   const issues: string[] = [];
   const personas: Persona[] = [];
   const seen = new Map<string, string>();
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) {
-    const parsed = PersonaSchema.safeParse(JSON.parse(readFileSync(join(dir, file), 'utf8')));
-    if (!parsed.success) {
-      issues.push(...parsed.error.issues.map((i) => `${file}: ${i.path.map(String).join('.') || '(root)'}: ${i.message}`));
+    const parsed = parsePersona(JSON.parse(readFileSync(join(dir, file), 'utf8')));
+    if (!parsed.persona) {
+      issues.push(...parsed.issues.map((i) => `${file}: ${i}`));
       continue;
     }
-    const p = parsed.data;
+    const p = parsed.persona;
     // `<id>.json` (original layout) or `<id>@<scenarioVersion>.json`, so a new scenario version can
     // ship new persona sheets without editing published files (G8, content lock).
     if (file !== `${p.id}.json` && file !== `${p.id}@${p.scenarioVersion}.json`) {
       issues.push(`${file}: file name must be "${p.id}.json" or "${p.id}@${p.scenarioVersion}.json"`);
     }
-    const def = scenarios.get(p.scenarioId, p.scenarioVersion);
-    if (!def) issues.push(`${file}: scenario ${p.scenarioId}@${p.scenarioVersion} is not loaded`);
-    else if (!def.characters.some((c) => c.id === p.id)) issues.push(`${file}: "${p.id}" is not a character in that scenario`);
-    else if (def.characters.find((c) => c.id === p.id)?.name !== p.name) issues.push(`${file}: name does not match the scenario`);
+    issues.push(...personaScenarioIssues(p, scenarios.get(p.scenarioId, p.scenarioVersion)).map((i) => `${file}: ${i}`));
     const key = `${p.scenarioId}@${p.scenarioVersion}#${p.id}`;
     const other = seen.get(key);
     if (other !== undefined) issues.push(`${file}: duplicate persona for ${key} (also in ${other})`);

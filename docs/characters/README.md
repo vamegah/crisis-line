@@ -15,6 +15,10 @@ All characters are fictional. Persona sheets live in `characters/<character-id>.
 
 Scenario docs: [ransomware](../scenarios/harbor-freight-ransomware.md), [hostile customer](../scenarios/cobalt-ridge-billing-dispute.md), [supplier crisis](../scenarios/brightline-contaminated-batch.md), [incident command](../scenarios/kestrel-lane-outage-bridge.md).
 
+## Writing personas without code (G11)
+
+Scenario Authors can write personas in the dashboard's Drafts view with a form, next to the scenario and rubric JSON. Every save is checked with the same rules as startup. Finished drafts are exported with the CLI and published (decision 0012, `docs/dashboard/README.md`).
+
 ## What a persona controls
 
 Speaking style, traits, motivations, concerns, goals, emotional presentation, communication preferences, dialogue constraints, and fixed lines for fallback, clarification, silence and endings. Optional voice settings (`ttsProvider`, `voice`, `language`) are empty until voices are checked against Twilio's list.

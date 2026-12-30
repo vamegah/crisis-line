@@ -3,7 +3,10 @@ import { parseArgs } from 'node:util';
 import { generateKey } from '../privacy/encryption.js';
 import { publishRubric, publishScenario, readLock, verifyContentLock, writeLock } from '../scenarios/content-lock.js';
 import { SqliteStore } from '../store/sqlite.js';
+import { exportDraft } from '../authoring/export.js';
+import { DEFAULT_CONTENT_DIRS } from '../scenarios/content-lock.js';
 import { loadScenarioDirectory } from '../scenarios/registry.js';
+import { loadRubricDirectory } from '../scoring/rubric.js';
 import {
   addToCohort,
   clearPin,
@@ -45,6 +48,8 @@ const HELP = `Commands:
   map-number --tenant <id> --number <+E164>      calls to this number belong to the tenant
   unmap-number --tenant <id> --number <+E164>
   list-tenants
+  export-draft --tenant <id> --draft <draftId>    writes a valid dashboard draft as content files;
+                                                  then run publish and commit the files
 
 Every command except list-tenants acts on --tenant (default: DEFAULT_TENANT_ID).
   publish --scenario <id@version> | --rubric <id@version>
@@ -86,6 +91,7 @@ async function main(argv: string[]): Promise<number> {
       'auto-enroll-cohort': { type: 'string' },
       scenarios: { type: 'string' },
       clear: { type: 'string' },
+      draft: { type: 'string' },
     },
     strict: true,
   });
@@ -168,6 +174,23 @@ async function main(argv: string[]): Promise<number> {
       case 'list-tenants':
         out({ defaultTenantId, tenants: await listTenants(a) });
         return 0;
+      case 'export-draft': {
+        const registry = loadScenarioDirectory();
+        const result = await exportDraft(store, a.tenant, need(values.draft, 'draft'), { registry, rubrics: loadRubricDirectory(registry) }, DEFAULT_CONTENT_DIRS, a.now());
+        out(
+          result.ok
+            ? {
+                ...result,
+                next: [
+                  `npm run admin -- publish --scenario ${result.scenario}`,
+                  ...(result.rubric === undefined ? [] : [`npm run admin -- publish --rubric ${result.rubric}`]),
+                  'review the files, then commit them with content.lock.json',
+                ],
+              }
+            : result,
+        );
+        return result.ok ? 0 : 1;
+      }
       case 'create-user':
         out(await createUser(a, { role: parseRole(need(values.role, 'role')), label: need(values.label, 'label'), days }));
         return 0;
