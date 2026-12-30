@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { issuePin } from '../privacy/pin.js';
 import { callerKey } from '../privacy/trainee-key.js';
-import { ROLES, type Role, type Store, type TenantContext } from '../store/types.js';
+import { ROLES, type Role, type Store, type TenantContext, type TenantRecord, type TenantSettings } from '../store/types.js';
+import { E164, parseTenantSettings, TENANT_ID_PATTERN } from '../tenancy/settings.js';
 import { issueToken } from './auth.js';
 
 /**
@@ -100,6 +101,84 @@ export async function clearPin(a: AdminContext, traineeId: string): Promise<bool
   const ok = await a.store.deleteTraineePin(a.tenant, traineeId);
   if (ok) await audit(a, 'pin.cleared', `trainee:${traineeId}`);
   return ok;
+}
+
+/** Audit entries never hold a full phone number, even an organization's own (decision 0011). */
+export const maskNumber = (n: string) => `${'*'.repeat(Math.max(0, n.length - 4))}${n.slice(-4)}`;
+
+/** G10: creates the tenant `a.tenant` with a display name and no settings (all from env). */
+export async function createTenant(a: AdminContext, name: string) {
+  if (!TENANT_ID_PATTERN.test(a.tenant.tenantId)) throw new Error('tenant id must be lowercase letters, digits and dashes, 1 to 63 characters');
+  if (name.trim().length === 0 || name.length > 80) throw new Error('name must be 1 to 80 characters');
+  const now = a.now().toISOString();
+  const tenant: TenantRecord = { id: a.tenant.tenantId, name: name.trim(), settings: {}, createdAt: now, updatedAt: now };
+  await a.store.createTenant(tenant);
+  await audit(a, 'tenant.created', `tenant:${tenant.id}`);
+  return tenant;
+}
+
+export const TENANT_SETTING_KEYS = [
+  'transcriptRetentionDays',
+  'auditRetentionDays',
+  'scoreRetentionDays',
+  'maxConcurrentCalls',
+  'maxConcurrentCallsPerCaller',
+  'autoEnrollCohortId',
+  'scenarioMenu',
+] as const satisfies readonly (keyof TenantSettings)[];
+export type TenantSettingKey = (typeof TENANT_SETTING_KEYS)[number];
+
+/**
+ * G10: changes settings of `a.tenant`. `set` values replace, `clear` keys return to the env
+ * default. `checkMenu` returns problems with menu entries (for example not published).
+ */
+export async function setTenantSettings(
+  a: AdminContext,
+  input: { set: TenantSettings; clear: readonly TenantSettingKey[]; checkMenu: (keys: readonly string[]) => string[] },
+) {
+  const current = await a.store.getTenant(a.tenant.tenantId);
+  if (!current) throw new Error('unknown tenant; create it first with create-tenant');
+  const cleared = new Set<string>(input.clear);
+  const merged = Object.fromEntries(Object.entries({ ...current.settings, ...input.set }).filter(([k]) => !cleared.has(k)));
+  const settings = parseTenantSettings(merged);
+  if (settings.scenarioMenu !== undefined) {
+    const problems = input.checkMenu(settings.scenarioMenu);
+    if (problems.length > 0) throw new Error(problems.join('; '));
+  }
+  if (settings.autoEnrollCohortId !== undefined && !(await a.store.listCohorts(a.tenant)).some((c) => c.id === settings.autoEnrollCohortId)) {
+    throw new Error('autoEnrollCohortId must be a cohort of this tenant');
+  }
+  await a.store.updateTenantSettings(a.tenant.tenantId, settings, a.now().toISOString());
+  await audit(a, 'tenant.settings_changed', `tenant:${a.tenant.tenantId}`, { set: Object.keys(input.set), clear: input.clear });
+  return { tenantId: a.tenant.tenantId, settings };
+}
+
+/** G10: points a dialed number at `a.tenant` (the default tenant needs no row). */
+export async function mapNumber(a: AdminContext, input: { number: string; defaultTenantId: string }) {
+  if (!E164.test(input.number)) throw new Error('number must be in E.164 format, for example +15555550100');
+  if (a.tenant.tenantId !== input.defaultTenantId && !(await a.store.getTenant(a.tenant.tenantId))) {
+    throw new Error('unknown tenant; create it first with create-tenant');
+  }
+  const previous = await a.store.findTenantForNumber(input.number);
+  await a.store.mapNumber({ number: input.number, tenantId: a.tenant.tenantId, createdAt: a.now().toISOString() });
+  await audit(a, 'number.mapped', `tenant:${a.tenant.tenantId}`, { number: maskNumber(input.number), previousTenant: previous });
+  return { number: input.number, tenantId: a.tenant.tenantId };
+}
+
+export async function unmapNumber(a: AdminContext, number: string): Promise<boolean> {
+  const owner = await a.store.findTenantForNumber(number);
+  if (owner !== a.tenant.tenantId) return false;
+  const ok = await a.store.unmapNumber(number);
+  if (ok) await audit(a, 'number.unmapped', `tenant:${a.tenant.tenantId}`, { number: maskNumber(number) });
+  return ok;
+}
+
+export async function listTenants(a: Pick<AdminContext, 'store'>) {
+  const out = [];
+  for (const t of await a.store.listTenants()) {
+    out.push({ ...t, numbers: (await a.store.listNumbers({ tenantId: t.id })).map((n) => n.number) });
+  }
+  return out;
 }
 
 export async function createCohort(a: AdminContext, name: string) {

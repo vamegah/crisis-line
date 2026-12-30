@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { SessionStatus } from '../simulation/lifecycle.js';
+import { parseTenantSettings } from '../tenancy/settings.js';
 import {
   DuplicatePinCodeError,
   SequenceConflictError,
@@ -10,6 +11,9 @@ import {
   type CohortMember,
   type SessionSetup,
   type TraineePinRecord,
+  type TenantRecord,
+  type TenantSettings,
+  type PhoneNumberRecord,
   type CohortRecord,
   type TokenRecord,
   type UserRecord,
@@ -243,6 +247,26 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    // G10: tenants with optional settings (JSON, validated on read) and number-to-tenant mapping.
+    version: 6,
+    sql: `
+      CREATE TABLE tenants (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        settings TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE phone_numbers (
+        number TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX phone_numbers_by_tenant ON phone_numbers (tenant_id);
+      CREATE INDEX sessions_by_call_sid ON sessions (call_sid);
+    `,
+  },
 ];
 
 type Row = Record<string, unknown>;
@@ -321,6 +345,16 @@ function toScore(r: Row): ScoreRecord {
     supersedes: optStr(r, 'supersedes'),
     correlationId: str(r, 'correlation_id'),
     calculatedAt: str(r, 'calculated_at'),
+  };
+}
+
+function toTenant(r: Row): TenantRecord {
+  return {
+    id: str(r, 'id'),
+    name: str(r, 'name'),
+    settings: parseTenantSettings(JSON.parse(str(r, 'settings'))),
+    createdAt: str(r, 'created_at'),
+    updatedAt: str(r, 'updated_at'),
   };
 }
 
@@ -530,6 +564,67 @@ export class SqliteStore implements Store {
   listAssignments(ctx: TenantContext): Promise<AssignmentRecord[]> {
     const rows = this.db.prepare('SELECT * FROM assignments WHERE tenant_id = ? ORDER BY created_at, id').all(ctx.tenantId);
     return Promise.resolve(rows.map(toAssignment));
+  }
+
+  createTenant(t: TenantRecord): Promise<void> {
+    try {
+      this.db
+        .prepare('INSERT INTO tenants (id, name, settings, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+        .run(t.id, t.name, JSON.stringify(parseTenantSettings(t.settings)), t.createdAt, t.updatedAt);
+      return Promise.resolve();
+    } catch (err) {
+      if (err instanceof Error && /UNIQUE|PRIMARY KEY/i.test(err.message)) return Promise.reject(new Error('duplicate tenant id'));
+      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+    }
+  }
+
+  getTenant(id: string): Promise<TenantRecord | undefined> {
+    const row = this.db.prepare('SELECT * FROM tenants WHERE id = ?').get(id);
+    return Promise.resolve(row ? toTenant(row) : undefined);
+  }
+
+  listTenants(): Promise<TenantRecord[]> {
+    return Promise.resolve(this.db.prepare('SELECT * FROM tenants ORDER BY id').all().map(toTenant));
+  }
+
+  updateTenantSettings(id: string, settings: TenantSettings, updatedAt: string): Promise<boolean> {
+    try {
+      const r = this.db
+        .prepare('UPDATE tenants SET settings = ?, updated_at = ? WHERE id = ?')
+        .run(JSON.stringify(parseTenantSettings(settings)), updatedAt, id);
+      return Promise.resolve(Number(r.changes) === 1);
+    } catch (err) {
+      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+    }
+  }
+
+  mapNumber(p: PhoneNumberRecord): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO phone_numbers (number, tenant_id, created_at) VALUES (?, ?, ?)
+         ON CONFLICT (number) DO UPDATE SET tenant_id = excluded.tenant_id, created_at = excluded.created_at`,
+      )
+      .run(p.number, p.tenantId, p.createdAt);
+    return Promise.resolve();
+  }
+
+  unmapNumber(number: string): Promise<boolean> {
+    return Promise.resolve(Number(this.db.prepare('DELETE FROM phone_numbers WHERE number = ?').run(number).changes) > 0);
+  }
+
+  listNumbers(ctx: TenantContext): Promise<PhoneNumberRecord[]> {
+    const rows = this.db.prepare('SELECT * FROM phone_numbers WHERE tenant_id = ? ORDER BY number').all(ctx.tenantId);
+    return Promise.resolve(rows.map((r) => ({ number: str(r, 'number'), tenantId: str(r, 'tenant_id'), createdAt: str(r, 'created_at') })));
+  }
+
+  findTenantForNumber(number: string): Promise<string | undefined> {
+    const row = this.db.prepare('SELECT tenant_id FROM phone_numbers WHERE number = ?').get(number);
+    return Promise.resolve(row ? str(row, 'tenant_id') : undefined);
+  }
+
+  findTenantForCall(callSid: string): Promise<string | undefined> {
+    const row = this.db.prepare('SELECT tenant_id FROM sessions WHERE call_sid = ? LIMIT 1').get(callSid);
+    return Promise.resolve(row ? str(row, 'tenant_id') : undefined);
   }
 
   appendEvent(ctx: TenantContext, e: Omit<LifecycleEvent, 'seq' | 'tenantId'>): Promise<LifecycleEvent> {

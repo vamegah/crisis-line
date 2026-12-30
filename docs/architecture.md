@@ -129,7 +129,7 @@ flowchart LR
 | Control | Where |
 |---|---|
 | Twilio signature on `/voice`, `/voice/action` and the WebSocket upgrade | `src/voice/webhook.ts`, `src/voice/ws.ts` |
-| Tenant from configuration (calls) or the token (dashboard), never from the request | `src/app.ts`, `src/admin/auth.ts` |
+| Tenant from the dialed number, then the call's session (calls, G10), or the token (dashboard); never from a request field | `src/tenancy/directory.ts`, `src/voice/webhook.ts`, `src/admin/auth.ts` |
 | Role permissions and per-trainee scope on every API route | `src/admin/rbac.ts`, `src/admin/routes.ts` |
 | Hidden facts never in prompts until authorized; model output checked again | `src/characters/prompt.ts`, `src/characters/output.ts` |
 | No raw audio; transcripts only after consent, redacted, encrypted at rest (AES-256-GCM), 30-day retention | `src/memory/transcript.ts`, `src/privacy/` |

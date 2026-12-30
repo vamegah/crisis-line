@@ -18,7 +18,8 @@ const MAX_PAYLOAD_BYTES = 64 * 1024;
 
 export interface RelayWsDeps {
   wssUrl: string;
-  tenant: TenantContext;
+  /** G10: finds the call's tenant from the CallSid in the `setup` message. */
+  tenant: TenantContext | ((callSid: string) => Promise<TenantContext | undefined>);
   validator: SignatureValidator;
   sessions: SessionService;
   dialogue: DialogueService;

@@ -17,7 +17,12 @@ export interface RelayTransport {
 }
 
 export interface RelayConnectionDeps {
-  tenant: TenantContext;
+  /**
+   * G10: a fixed tenant, or a resolver that finds the call's tenant from the CallSid in the
+   * `setup` message (from the session created by the signed voice webhook, never from a
+   * message field). A setup for an unknown call closes the connection.
+   */
+  tenant: TenantContext | ((callSid: string) => Promise<TenantContext | undefined>);
   sessions: SessionService;
   dialogue: DialogueService;
   transport: RelayTransport;
@@ -70,9 +75,18 @@ export class RelayConnection {
   /** Serializes silence prompts with message handling. */
   private chain: Promise<void> = Promise.resolve();
 
+  private tenantCtx: TenantContext | undefined;
+
   constructor(private readonly deps: RelayConnectionDeps) {
     this.log = deps.connectionId === undefined ? deps.logger : deps.logger.child({ correlationId: deps.connectionId });
     this.monotonic = deps.monotonic ?? systemMonotonic;
+    if (typeof deps.tenant !== 'function') this.tenantCtx = deps.tenant;
+  }
+
+  /** The call's tenant. Set before any session is attached, so every use below has it. */
+  private get tenant(): TenantContext {
+    if (!this.tenantCtx) throw new Error('relay connection used before its tenant was resolved');
+    return this.tenantCtx;
   }
 
   get currentSessionId(): string | undefined {
@@ -129,7 +143,15 @@ export class RelayConnection {
     reconnect: boolean,
     customParameters: Record<string, string> | undefined,
   ): Promise<void> {
-    const result = await this.deps.sessions.attachConnection(this.deps.tenant, { callSid, relaySessionId, reconnect });
+    if (typeof this.deps.tenant === 'function' && this.tenantCtx === undefined) {
+      this.tenantCtx = await this.deps.tenant(callSid);
+      if (!this.tenantCtx) {
+        this.log.warn('setup for an unknown call; closing connection');
+        this.closeTransport(1008, 'unknown call');
+        return;
+      }
+    }
+    const result = await this.deps.sessions.attachConnection(this.tenant, { callSid, relaySessionId, reconnect });
     if (!result) {
       this.log.warn('setup for a session that already ended; closing connection');
       this.closeTransport(1000, 'session ended');
@@ -171,7 +193,7 @@ export class RelayConnection {
     if (safety.kind === 'emergency') {
       this.turnKind = 'safety';
       this.log.warn({ matched: safety.matched }, 'emergency indicator: stopping simulation');
-      await this.deps.sessions.stop(this.deps.tenant, session.id, 'SAFETY_STOPPED', 'emergency_indicator');
+      await this.deps.sessions.stop(this.tenant, session.id, 'SAFETY_STOPPED', 'emergency_indicator');
       this.finish(EMERGENCY_MESSAGE, 'emergency_indicator');
       return;
     }
@@ -184,7 +206,7 @@ export class RelayConnection {
     if (safety.kind === 'stop') {
       this.turnKind = 'safety';
       this.log.info({ matched: safety.matched }, 'stop phrase: ending simulation');
-      await this.deps.sessions.stop(this.deps.tenant, session.id, 'STOPPED_BY_TRAINEE', 'stop_phrase');
+      await this.deps.sessions.stop(this.tenant, session.id, 'STOPPED_BY_TRAINEE', 'stop_phrase');
       this.finish(STOP_MESSAGE, 'stop_phrase');
       return;
     }
@@ -197,7 +219,7 @@ export class RelayConnection {
 
     let result;
     try {
-      result = await this.deps.dialogue.handleTurn(this.deps.tenant, session, msg.voicePrompt);
+      result = await this.deps.dialogue.handleTurn(this.tenant, session, msg.voicePrompt);
     } catch (err) {
       // Engine or store failure: keep the call alive with a neutral line rather than silence.
       this.log.error({ err }, 'dialogue turn failed');
@@ -233,7 +255,7 @@ export class RelayConnection {
     bridgeLine: string,
     handoff: { handoffId: string; handoffData: string },
   ): Promise<void> {
-    const started = await this.deps.sessions.beginHandoff(this.deps.tenant, session.id, handoff.handoffId);
+    const started = await this.deps.sessions.beginHandoff(this.tenant, session.id, handoff.handoffId);
     if (!started) {
       this.log.warn('could not start handoff; session not active');
       return;
@@ -246,7 +268,7 @@ export class RelayConnection {
       this.endTimer = undefined;
       this.endRequested = true;
       this.send({ type: 'end', handoffData: handoff.handoffData });
-      this.deps.handoffs.armTimeout(this.deps.tenant, session, handoff.handoffId);
+      this.deps.handoffs.armTimeout(this.tenant, session, handoff.handoffId);
       this.log.info({ handoffId: handoff.handoffId }, 'relay session ended for handoff');
     }, this.deps.handoffEndDelayMs);
   }
@@ -255,7 +277,7 @@ export class RelayConnection {
     const consent = this.deps.consent;
     if (!consent) return;
     try {
-      const r = await consent.respond(this.deps.tenant, session.id, { method, answer });
+      const r = await consent.respond(this.tenant, session.id, { method, answer });
       if (r.status !== 'pending') this.consentPending = false;
       if (r.message !== undefined) this.send({ type: 'text', token: r.message, last: true });
     } catch (err) {
@@ -309,7 +331,7 @@ export class RelayConnection {
       this.finish('It sounds like you have stepped away. Ending the simulation now. Goodbye.', 'silence_timeout');
       return;
     }
-    const line = await this.deps.dialogue.silenceLine(this.deps.tenant, session, this.silencePrompts);
+    const line = await this.deps.dialogue.silenceLine(this.tenant, session, this.silencePrompts);
     this.silencePrompts += 1;
     this.send({ type: 'text', token: line, last: true });
     this.armSilence();
@@ -357,7 +379,7 @@ export class RelayConnection {
     this.cancelSilence();
     this.send(handoffData === undefined ? { type: 'end' } : { type: 'end', handoffData });
     if (this.session !== undefined) {
-      await this.deps.sessions.end(this.deps.tenant, this.session.id, reason);
+      await this.deps.sessions.end(this.tenant, this.session.id, reason);
       this.deps.dialogue.endSession(this.session.id);
     }
   }
@@ -378,10 +400,10 @@ export class RelayConnection {
     if (this.handoffStarted && !this.endRequested && this.pendingHandoffId !== undefined) {
       // The socket closed before the handoff `end` was sent (for example the caller hung up).
       // The timeout ends the session if Twilio never reports back.
-      this.deps.handoffs.armTimeout(this.deps.tenant, this.session, this.pendingHandoffId);
+      this.deps.handoffs.armTimeout(this.tenant, this.session, this.pendingHandoffId);
     }
     const expectedEnd = this.endRequested || code === 1000;
-    await this.deps.sessions.connectionClosed(this.deps.tenant, this.session.id, {
+    await this.deps.sessions.connectionClosed(this.tenant, this.session.id, {
       reconnectExpected: this.deps.applicationReconnect && !expectedEnd,
       reason: expectedEnd ? 'ws_closed' : `ws_dropped_${String(code)}`,
     });

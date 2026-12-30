@@ -36,7 +36,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Program Admin: audit logs | Built | `GET /api/audit` |
 | Program Admin: content versioning | Built | `content.lock.json`, sessions pinned to scenario version |
 | Program Admin: SCORM/xAPI export | Deferred (EXT) | Decision 0001 (Q3) |
-| Program Admin: data retention | Partial | Env-configured for the one tenant. Per-tenant settings: **G10** |
+| Program Admin: data retention | Built | Per-tenant retention days with environment defaults, set with the CLI (G10, decision 0011) |
 | Scenario Author: create NPCs without code | Partial | JSON files plus `POST /api/scenarios/validate`; no editing UI. **G11** |
 
 ## 4.1 Multi-persona NPC engine
@@ -107,15 +107,15 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Category | Status | Evidence or gap |
 |---|---|---|
 | Multi-tenancy: tenant id on every row, isolated data | Built | Isolation tests on both stores |
-| Multi-tenancy: tenant-specific scenarios and API keys; row-level security | Partial | Scenarios are global files; no per-tenant API keys; isolation is enforced in application queries, not database RLS. Calls use one configured tenant. **G10** |
+| Multi-tenancy: tenant-specific scenarios and API keys; row-level security | Partial | Built (G10, decision 0011): dialed number maps to a tenant; per-tenant scenario menu that also limits assignments; per-tenant settings. Not built: per-tenant API keys (dashboard tokens are per user and tenant), database RLS (SQLite; isolation in application queries), separate Twilio accounts |
 | RBAC: Trainee call and own scores | Built | |
 | RBAC: Trainer assign and view cohort | Built | View and assign, own cohorts only (G6) |
 | RBAC: Scenario Author create and edit NPCs | Partial | List, read, validate; edits through files and git. **G11** |
-| RBAC: Tenant Admin config, SSO, retention | Partial | Deletion and audit via API; config and retention via env; SSO EXT. **G10** |
+| RBAC: Tenant Admin config, SSO, retention | Partial | Deletion, audit and read-only tenant settings (`GET /api/tenant`) via API; settings and retention set with the CLI (G10); SSO EXT |
 | SSO (SAML/OIDC) | Deferred (EXT) | |
 | Phone access by trainee PIN or employee id | Built | Optional 8-digit PIN (4-digit code plus scrypt-hashed 4-digit PIN), off by default, ahead of the caller-number key (G13, decision 0010). Unverified until a live call |
 | Recording consent: disclosure, DTMF or voice, audit log | Built | |
-| Retention per tenant: audio, transcripts, scores; purge with audit | Partial | Transcripts 30 days, scores 365 days, audit 90 days, env-configured, purge audited; no audio; not per tenant (**G10**). The brief's examples (transcripts 1 year, scores 3 years) are reachable through configuration |
+| Retention per tenant: audio, transcripts, scores; purge with audit | Built | Transcripts 30 days, scores 365 days, audit 90 days by default, per tenant with the CLI (G10), purge audited per tenant; no audio (Q5). The brief's examples (transcripts 1 year, scores 3 years) are reachable through configuration |
 | Scoring integrity: deterministic, versioned rubrics, reproducible | Built | |
 | Observability: lifecycle traces | Built | Lifecycle events and correlation IDs |
 | Observability: latency percentiles per NPC | Built | Per turn kind and per character (G3) |
@@ -168,7 +168,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | G7 | Three more fictional scenarios with personas (hostile customer, supplier crisis, incident command) and a legal character | Large (content) | DONE 2026-12-30 (decision 0009, Q14) |
 | G8 | Distinct voice per character | Medium | DONE 2026-12-30 (scenario 1.1.0, decision 0009) |
 | G9 | Encryption of transcripts at rest | Medium | DONE 2026-12-30 (env key, decision 0009) |
-| G10 | Per-tenant settings: retention, scenarios, phone number to tenant mapping | Large | Approval; changes tenancy design |
+| G10 | Per-tenant settings: retention, scenarios, phone number to tenant mapping | Large | DONE 2026-12-30 (decision 0011) |
 | G11 | Scenario authoring UI | Large | Approval |
 | G12 | PostgreSQL store | Large | Only if SQLite is not acceptable |
 | G13 | Trainee PIN phone access | Medium | DONE 2026-12-30 (decision 0010) |

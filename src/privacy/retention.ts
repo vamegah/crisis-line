@@ -17,8 +17,8 @@ export interface RetentionServiceDeps {
   repo: SessionRepository & PrivacyRepository;
   clock: Clock;
   logger: Logger;
-  /** Policy per tenant. Returning undefined skips the tenant. */
-  policyFor: (ctx: TenantContext) => RetentionPolicy | undefined;
+  /** Policy per tenant (G10: from tenant settings). Returning undefined skips the tenant. */
+  policyFor: (ctx: TenantContext) => RetentionPolicy | undefined | Promise<RetentionPolicy | undefined>;
 }
 
 export type TraineeDeletionResult =
@@ -33,7 +33,7 @@ export class RetentionService {
   constructor(private readonly deps: RetentionServiceDeps) {}
 
   async purge(ctx: TenantContext, actor = 'system:retention'): Promise<PurgeCounts | undefined> {
-    const policy = this.deps.policyFor(ctx);
+    const policy = await this.deps.policyFor(ctx);
     if (!policy) return undefined;
     const correlationId = `job-retention-${randomUUID()}`;
     const now = this.deps.clock.now();
@@ -84,10 +84,25 @@ export class RetentionService {
 
   /** Runs the purge now and then every `intervalMs`. Returns a stop function. */
   schedule(ctx: TenantContext, timers: Timers, intervalMs: number): () => void {
+    return this.scheduleAll(() => Promise.resolve([ctx]), timers, intervalMs);
+  }
+
+  /**
+   * G10: like `schedule`, for every tenant `tenants()` returns at each run. One tenant's failure
+   * is logged and does not stop the others.
+   */
+  scheduleAll(tenants: () => Promise<TenantContext[]>, timers: Timers, intervalMs: number): () => void {
     let handle: unknown;
     let stopped = false;
+    const purgeAll = async () => {
+      for (const ctx of await tenants()) {
+        await this.purge(ctx).catch((err: unknown) => {
+          this.deps.logger.error({ err, tenantId: ctx.tenantId, correlationId: `job-retention-${randomUUID()}` }, 'retention purge failed');
+        });
+      }
+    };
     const run = () => {
-      this.purge(ctx)
+      purgeAll()
         .catch((err: unknown) => {
           this.deps.logger.error({ err, correlationId: `job-retention-${randomUUID()}` }, 'retention purge failed');
         })

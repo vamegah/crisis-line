@@ -21,13 +21,16 @@ export type Permission =
   /** G6. Trainers only for cohorts they belong to; checked again in AssignmentService. */
   | 'assignments.create'
   /** G6. Trainees see their own progress only. */
-  | 'assignments.read';
+  | 'assignments.read'
+  /** G10. Own tenant's settings and numbers, read-only. */
+  | 'tenant.read';
 
 export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   trainee: ['sessions.read', 'reports.trainee', 'assignments.read'],
   trainer: ['sessions.read', 'scores.rescore', 'reports.trainee', 'reports.cohort', 'scenarios.list', 'assignments.create', 'assignments.read'],
   scenario_author: ['scenarios.list', 'scenarios.read', 'scenarios.validate'],
   tenant_admin: [
+    'tenant.read',
     'assignments.create',
     'assignments.read',
     'sessions.read',

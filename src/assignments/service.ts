@@ -16,6 +16,8 @@ export interface AssignmentServiceDeps {
   store: Store;
   scenarios: ScenarioRegistry;
   publishedScenarios: ReadonlySet<string>;
+  /** G10: scenario versions the tenant may assign; undefined means any published version. */
+  assignableFor?: (ctx: TenantContext) => Promise<ReadonlySet<string> | undefined>;
   clock: Clock;
   newId: () => string;
 }
@@ -71,6 +73,9 @@ export class AssignmentService {
     const key = `${input.scenarioId}@${input.scenarioVersion}`;
     if (!this.deps.scenarios.get(input.scenarioId, input.scenarioVersion) || !this.deps.publishedScenarios.has(key)) {
       issues.push(`scenario ${key} is not a published scenario version`);
+    } else {
+      const allowed = await this.deps.assignableFor?.(p.tenant);
+      if (allowed && !allowed.has(key)) issues.push(`scenario ${key} is not enabled for this tenant`);
     }
     const now = clock.now();
     if (input.dueAt.getTime() <= now.getTime()) issues.push('dueAt must be in the future');

@@ -30,7 +30,8 @@ import type { Store, TenantContext } from './store/types.js';
 import { registerHealthRoutes } from './voice/health.js';
 import { FailureCounter, FixedWindowRateLimiter } from './voice/rate-limit.js';
 import { AssignmentService } from './assignments/service.js';
-import { CallSetup, type MenuEntry } from './voice/call-setup.js';
+import { CallSetup } from './voice/call-setup.js';
+import { TenantDirectory, type MenuEntry } from './tenancy/directory.js';
 import { registerVoiceWebhook, websocketUrl } from './voice/webhook.js';
 import { attachRelayWebSocket } from './voice/ws.js';
 
@@ -71,6 +72,7 @@ export interface BuiltApp {
   limiter: CallLimiter;
   alerter: Alerter;
   assignments: AssignmentService;
+  tenants: TenantDirectory;
 }
 
 export class MissingDefaultScenarioError extends Error {
@@ -113,8 +115,16 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   // G9: transcript text and summaries are encrypted before they reach the store, on every path.
   const store = withFieldEncryption(deps.store, new FieldCipher(config.encryption.active, config.encryption.previous));
   const validator = deps.validator ?? createTwilioSignatureValidator(config.twilioAuthToken);
-  // Tenant comes from server configuration in CORE, never from the request (decision Q3).
-  const tenant: TenantContext = { tenantId: config.defaultTenantId };
+  // G10: the tenant of a call comes from the dialed number, then from the call's session; never
+  // from a request field. Settings fall back to the environment (decision 0011).
+  const tenants = new TenantDirectory({
+    store,
+    config,
+    registry: deps.registry,
+    publishedScenarios: deps.publishedScenarios,
+    defaultMenu: menu,
+    logger: deps.logger,
+  });
 
   // Explicit generics stop Fastify from inferring pino's Logger type, so the instance stays a
   // plain FastifyInstance (pino's Logger satisfies FastifyBaseLogger).
@@ -193,8 +203,8 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     repo: store,
     clock,
     logger: deps.logger,
-    // One configured tenant in CORE; a per-tenant settings table comes with the admin dashboard.
-    policyFor: (ctx) => (ctx.tenantId === tenant.tenantId ? config.retention : undefined),
+    // G10: each tenant's own retention days, falling back to the environment.
+    policyFor: async (ctx) => (await tenants.settings(ctx)).retention,
   });
   const handoffs = new HandoffController({
     scenarios,
@@ -218,21 +228,22 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     transcripts,
   });
   const secret = config.traineeKeySecret;
-  const traineeFor = async (from: string | undefined): Promise<string | undefined> => {
+  /** Trainees are per tenant: the same phone is a different trainee in each tenant (G10). */
+  const traineeFor = async (tenant: TenantContext, from: string | undefined): Promise<string | undefined> => {
     if (secret === undefined || from === undefined) return undefined;
     const key = callerKey(secret, from);
     if (key === undefined) return undefined;
     const trainee = await store.getOrCreateTrainee(tenant, { callerKey: key, newId: newId(), now: clock.now().toISOString() });
-    await autoEnroll(trainee.id);
+    await autoEnroll(tenant, trainee.id);
     return trainee.id;
   };
   /**
    * Decision 0008: optionally put every caller's trainee into one cohort, so a trainer token
-   * (judges) sees calls right away. Off unless AUTO_ENROLL_COHORT_ID is set. A failure is
-   * logged and never blocks the call.
+   * (judges) sees calls right away. Off unless the tenant setting or, for the default tenant,
+   * AUTO_ENROLL_COHORT_ID is set (G10). A failure is logged and never blocks the call.
    */
-  const autoEnroll = async (traineeId: string): Promise<void> => {
-    const cohortId = config.autoEnrollCohortId;
+  const autoEnroll = async (tenant: TenantContext, traineeId: string): Promise<void> => {
+    const cohortId = (await tenants.settings(tenant)).autoEnrollCohortId;
     if (cohortId === undefined) return;
     const correlationId = `job-enroll-${randomUUID()}`;
     try {
@@ -248,13 +259,20 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
         at: clock.now().toISOString(),
       });
     } catch (err) {
-      deps.logger.warn({ err, correlationId, cohortId }, 'auto-enroll into cohort failed; call continues');
+      deps.logger.warn({ err, correlationId, cohortId, tenantId: tenant.tenantId }, 'auto-enroll into cohort failed; call continues');
     }
   };
 
   registerHealthRoutes(app, { repo: store });
   const reports = new ReportService({ repo: store, scenarios: deps.registry, scoring });
-  const assignments = new AssignmentService({ store, scenarios: deps.registry, publishedScenarios: deps.publishedScenarios, clock, newId });
+  const assignments = new AssignmentService({
+    store,
+    scenarios: deps.registry,
+    publishedScenarios: deps.publishedScenarios,
+    assignableFor: async (ctx) => (await tenants.settings(ctx)).assignable,
+    clock,
+    newId,
+  });
   const pinFailures = new FailureCounter(PIN_FAILURES_PER_HOUR, 3_600_000, clock);
   registerDashboardApi(app, {
     store: store,
@@ -269,13 +287,14 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     rateLimiter: new FixedWindowRateLimiter(config.dashboardRateLimitPerMinute, 60_000, clock),
     tenantRateLimiter: new FixedWindowRateLimiter(config.dashboardTenantRateLimitPerMinute, 60_000, clock),
     metrics,
-    activeCalls: () => limiter.active(tenant.tenantId),
+    activeCalls: (tenantId) => limiter.active(tenantId),
     recentAlerts: () => alerter.recent(),
+    tenants,
   });
   registerDashboardUi(app);
   registerVoiceWebhook(app, {
     config,
-    tenant,
+    tenants,
     validator,
     sessions,
     handoffs,
@@ -291,9 +310,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     setup: (connect) =>
       new CallSetup({
         publicBaseUrl: config.publicBaseUrl,
-        tenant,
         pinEntryEnabled: config.pinEntryEnabled,
-        menu,
         sessions,
         pins: store,
         assignments,
@@ -306,7 +323,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   });
   attachRelayWebSocket(app, {
     wssUrl: websocketUrl(config),
-    tenant,
+    tenant: (callSid) => tenants.forCall(callSid),
     validator,
     sessions,
     dialogue,
@@ -325,7 +342,8 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   });
 
   if (config.purgeIntervalMs > 0) {
-    const stopPurge = retention.schedule(tenant, timers, config.purgeIntervalMs);
+    // G10: every tenant with a row, plus the default tenant, each with its own retention days.
+    const stopPurge = retention.scheduleAll(() => tenants.all(), timers, config.purgeIntervalMs);
     app.addHook('onClose', (_instance, done) => {
       stopPurge();
       done();
@@ -338,5 +356,5 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
 
   deps.logger.info({ model: deps.model.name }, 'dialogue model configured');
   if (config.pinEntryEnabled) deps.logger.info('PIN_ENTRY_ENABLED: callers are asked for an optional trainee PIN');
-  return { app, store, sessions, scenarios, dialogue, memory, handoffs, consent, transcripts, retention, scoring, metrics, limiter, alerter, assignments };
+  return { app, store, sessions, scenarios, dialogue, memory, handoffs, consent, transcripts, retention, scoring, metrics, limiter, alerter, assignments, tenants };
 }
