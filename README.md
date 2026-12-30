@@ -20,7 +20,7 @@ Built for the Twilio Voice AI Hackathon (Track 2) on [Twilio Conversation Relay]
 | Safety checks, consent, redacted transcripts, retention, trainee deletion | Implemented, tested offline |
 | Deterministic scoring, feedback, trainer dashboard with role-based access | Implemented, tested offline |
 | Call limits, latency metrics, load test | Implemented; load test measured locally |
-| Real dialogue model (OpenAI, `gpt-6.1-terra`, decision 0014) | Built and tested offline; off until `DIALOGUE_PROVIDER=openai`. Live check (`npm run admin -- check-openai`) not run yet. Without it the server uses an offline stand-in that speaks fixed holding lines |
+| Real dialogue model (OpenAI, `gpt-6.1-terra`, decision 0014) | Built, tested offline, one live check passed (3.7 s, valid reply). On with `DIALOGUE_PROVIDER=openai`; otherwise the server uses an offline stand-in that speaks fixed holding lines |
 | Live phone call | **Not done yet**: waiting for Twilio credit (decision 0002) |
 
 600 automated tests, all offline. 595 run by default; the 5 row-level security tests need PostgreSQL in Docker (`npm run test:pg`). Details: [implementation status](docs/implementation-status.md) and the [phase reports](docs/implementation/phase-reports/). A line-by-line comparison with the project brief, including what is not built: [brief traceability](docs/brief-traceability.md).

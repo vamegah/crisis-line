@@ -109,7 +109,9 @@ Checked 2026-12-30 on developers.openai.com and the npm registry:
 - Data (https://developers.openai.com/api/docs/guides/your-data): API data is not used for training; abuse-monitoring logs are kept up to 30 days by default; Zero Data Retention needs OpenAI's approval.
 - Exact request: `POST https://api.openai.com/v1/responses` with `{ model, instructions, input: [{ role, content }], text: { format: { type: "json_schema", name: "npc_turn", strict: true, schema } }, reasoning: { effort }, max_output_tokens: 400, store: false }`, checked by tests with a fake fetch.
 
-UNVERIFIED until the live check (`npm run admin -- check-openai`): response time for a real prompt, real token counts and cost, and that the model's replies pass the validator.
+Live check, 2026-12-30, approved by the owner (`npm run admin -- check-openai`, one fictional turn from `harbor-freight-ransomware@1.1.0`): `ok: true`; model `gpt-6.1-terra`, reasoning `none`; 3,666 ms; 1,166 input and 137 output tokens (about $0.0019 at the listed prices); reply passed `validateModelTurn` with 182 characters of speech, signals `acknowledged-emotion`, `open-question`, `calibrated-question`, 0 rejected observations, and disclosures of the three known facts only.
+
+Still UNVERIFIED: the average and worst-case response time over many turns (one sample only), character quality over a whole call, and behavior on a live phone call.
 
 ### Caveats
 
