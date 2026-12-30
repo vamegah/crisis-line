@@ -35,7 +35,7 @@ A score record holds: rubric id and version, status, overall percent, the canoni
 
 ## Feedback
 
-`ScoringService.feedback(tenant, scoreId)` returns strengths, improvements, up to two supporting transcript moments per dimension, learning objectives achieved, and explanations for what was not demonstrated. Moments are read from the transcript when feedback is requested; after the transcript is purged they show as unavailable.
+`ScoringService.feedback(tenant, scoreId)` returns strengths, improvements, up to two supporting transcript moments per dimension (with the turn's time and seconds since the call started, G2), learning objectives achieved, and explanations for what was not demonstrated. Moments are read from the transcript when feedback is requested; after the transcript is purged they show as unavailable.
 
 Feedback text comes from fixed lines in the rubric. It describes what the trainee said or did, never their mental state or personality (AC8.8); a test checks this.
 

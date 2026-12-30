@@ -98,6 +98,6 @@ export class ScoringService {
     const def = session ? this.deps.scenarios.get(session.scenarioId, session.scenarioVersion) : undefined;
     if (!session || !rubric || !def) return undefined;
     const transcript = session.consentStatus === 'granted' ? await repo.listTranscript(ctx, session.id) : [];
-    return buildFeedback(rubric, def, JSON.parse(record.result) as ScoreResult, transcript);
+    return buildFeedback(rubric, def, JSON.parse(record.result) as ScoreResult, transcript, session.createdAt);
   }
 }

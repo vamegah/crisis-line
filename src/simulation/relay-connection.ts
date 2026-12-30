@@ -58,6 +58,7 @@ export class RelayConnection {
   private handoffStarted = false;
   private turnStart: number | undefined;
   private turnKind = 'other';
+  private turnCharacter: string | undefined;
   private maxDurationTimer: unknown;
   private readonly monotonic: Monotonic;
   /** True until the caller answers the transcript consent question (AC2.5). */
@@ -159,6 +160,7 @@ export class RelayConnection {
     // Latency clock starts now; the first text reply for this turn stops it (AC10.2).
     this.turnStart = this.monotonic.now();
     this.turnKind = 'other';
+    this.turnCharacter = undefined;
 
     // Log length only. Transcripts are not persisted before consent (decision Q5).
     this.log.info({ promptChars: msg.voicePrompt.length }, 'caller turn received');
@@ -206,6 +208,7 @@ export class RelayConnection {
     }
     this.log.info({ kind: result.kind, endReason: result.endReason }, 'npc turn');
     this.turnKind = result.kind;
+    this.turnCharacter = this.deps.dialogue.lastSpeaker(session.id);
     if (result.kind === 'fallback' || result.kind === 'unavailable') this.deps.metrics?.increment('model_failures');
     if (result.endReason === 'scenario_completed') this.deps.metrics?.increment('scenarios_completed');
     if (result.endReason !== undefined) {
@@ -319,8 +322,8 @@ export class RelayConnection {
     if (message.type === 'text' && this.turnStart !== undefined) {
       const ms = this.monotonic.now() - this.turnStart;
       this.turnStart = undefined;
-      this.deps.metrics?.recordTurnLatency(this.turnKind, ms);
-      this.log.info({ kind: this.turnKind, latencyMs: Math.round(ms * 100) / 100 }, 'turn latency');
+      this.deps.metrics?.recordTurnLatency(this.turnKind, ms, this.turnCharacter);
+      this.log.info({ kind: this.turnKind, characterId: this.turnCharacter, latencyMs: Math.round(ms * 100) / 100 }, 'turn latency');
     }
   }
 

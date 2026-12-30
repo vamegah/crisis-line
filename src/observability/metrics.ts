@@ -39,18 +39,31 @@ export type Counter =
   | 'sessions_ended'
   | 'calls_rejected_caller_busy'
   | 'calls_rejected_tenant_busy'
-  | 'calls_ended_max_duration';
+  | 'calls_ended_max_duration'
+  | 'alerts_call_dropped'
+  | 'alerts_handoff_failed'
+  | 'alerts_model_unavailable'
+  | 'alerts_scoring_failed';
 
 export class Metrics {
   private readonly latency = new Map<string, number[]>();
+  private readonly latencyByCharacter = new Map<string, number[]>();
   private readonly counters = new Map<Counter, number>();
 
-  /** Keeps the most recent samples per turn kind. */
-  recordTurnLatency(kind: string, ms: number): void {
-    const list = this.latency.get(kind) ?? [];
+  private static push(map: Map<string, number[]>, key: string, ms: number): void {
+    const list = map.get(key) ?? [];
     list.push(ms);
     if (list.length > MAX_SAMPLES) list.splice(0, list.length - MAX_SAMPLES);
-    this.latency.set(kind, list);
+    map.set(key, list);
+  }
+
+  /**
+   * Keeps the most recent samples per turn kind and, for character turns, per character (G3).
+   * Turns that no character answers (safety, consent) have no character.
+   */
+  recordTurnLatency(kind: string, ms: number, characterId?: string): void {
+    Metrics.push(this.latency, kind, ms);
+    if (characterId !== undefined) Metrics.push(this.latencyByCharacter, characterId, ms);
   }
 
   increment(name: Counter, by = 1): void {
@@ -58,13 +71,14 @@ export class Metrics {
   }
 
   snapshot(): {
-    turnLatencyMs: { all: LatencySummary; byKind: Record<string, LatencySummary> };
+    turnLatencyMs: { all: LatencySummary; byKind: Record<string, LatencySummary>; byCharacter: Record<string, LatencySummary> };
     counters: Record<string, number>;
     note: string;
   } {
-    const byKind = Object.fromEntries([...this.latency].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, summarize(v)]));
+    const sorted = (m: Map<string, number[]>) =>
+      Object.fromEntries([...m].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, summarize(v)]));
     return {
-      turnLatencyMs: { all: summarize([...this.latency.values()].flat()), byKind },
+      turnLatencyMs: { all: summarize([...this.latency.values()].flat()), byKind: sorted(this.latency), byCharacter: sorted(this.latencyByCharacter) },
       counters: Object.fromEntries([...this.counters].sort(([a], [b]) => (a < b ? -1 : 1))),
       note: 'Server-side only: from the final prompt message to the first text reply. Excludes Twilio speech recognition, network and text-to-speech. Since process start.',
     };

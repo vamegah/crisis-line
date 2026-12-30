@@ -577,7 +577,11 @@ describe('consent, transcripts and trainees over a call (P5.1, P5.4, P5.5, AC2.5
     const [score] = await h.repo.listScores(TENANT, id);
     expect(score).toMatchObject({ status: 'scored', rubricVersion: '1.0.0', reason: 'session_end', traineeId: session?.traineeId });
     const fb = await h.built.scoring.feedback(TENANT, score?.id ?? '');
-    expect(fb?.moments).toContainEqual({ turnId: 'T1', dimension: 'open-questions', text: 'What would it take to give us more time?' });
+    const moment = fb?.moments.find((m) => m.turnId === 'T1' && m.dimension === 'open-questions');
+    expect(moment?.text).toBe('What would it take to give us more time?');
+    // G2: timestamped highlight, seconds since the call started.
+    expect(typeof moment?.at).toBe('string');
+    expect(moment?.offsetSeconds).toBeGreaterThanOrEqual(0);
   });
 
   it('does not link calls when no trainee key secret is configured', async () => {

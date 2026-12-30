@@ -45,6 +45,7 @@ export interface DialogueServiceDeps {
  */
 export class DialogueService {
   private readonly failures = new Map<string, number>();
+  private readonly speakers = new Map<string, string>();
 
   constructor(private readonly deps: DialogueServiceDeps) {}
 
@@ -60,9 +61,15 @@ export class DialogueService {
     return this.personaFor(session, state);
   }
 
+  /** The character who answered the most recent turn of a session (for per-character metrics). */
+  lastSpeaker(sessionId: string): string | undefined {
+    return this.speakers.get(sessionId);
+  }
+
   async handleTurn(ctx: TenantContext, session: SessionRecord, utterance: string): Promise<TurnResult> {
     const { def, state } = await this.deps.scenarios.load(ctx, session);
     const persona = this.personaFor(session, state);
+    this.speakers.set(session.id, persona.id);
     const memory = this.deps.memory;
     const log = this.deps.logger.child({ correlationId: session.correlationId, sessionId: session.id });
     await this.hydrate(ctx, session, state.npcTurns);
@@ -144,6 +151,7 @@ export class DialogueService {
   endSession(sessionId: string): void {
     this.deps.memory.clear(sessionId);
     this.failures.delete(sessionId);
+    this.speakers.delete(sessionId);
   }
 
   /**
