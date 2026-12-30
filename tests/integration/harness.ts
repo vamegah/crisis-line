@@ -11,6 +11,7 @@ import {
   makePersonas,
   makeRegistry,
   makeRubrics,
+  PUBLISHED_SCENARIOS,
   sign,
   TEST_BASE_URL,
 } from '../helpers.js';
@@ -41,7 +42,7 @@ export async function startHarness(env: Record<string, string> = {}): Promise<Ha
     registry: makeRegistry(),
     personas: makePersonas(),
     rubrics: makeRubrics(),
-    publishedScenarios: new Set(['harbor-freight-ransomware@1.0.0', 'harbor-freight-ransomware@1.1.0']),
+    publishedScenarios: new Set(PUBLISHED_SCENARIOS),
     model,
     metrics,
   });

@@ -18,6 +18,14 @@ import { loadRubricDirectory, type RubricRegistry } from '../src/scoring/rubric.
 import { ScoringService } from '../src/scoring/service.js';
 
 export const DEMO_SCENARIO = { id: 'harbor-freight-ransomware', version: '1.0.0' };
+/** Every scenario version in `content.lock.json` (kept equal by tests/unit/admin.test.ts). */
+export const PUBLISHED_SCENARIOS = [
+  'brightline-contaminated-batch@1.0.0',
+  'cobalt-ridge-billing-dispute@1.0.0',
+  'harbor-freight-ransomware@1.0.0',
+  'harbor-freight-ransomware@1.1.0',
+  'kestrel-lane-outage-bridge@1.0.0',
+] as const;
 
 let personaCache: PersonaRegistry | undefined;
 export function makePersonas(): PersonaRegistry {

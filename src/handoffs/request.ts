@@ -18,6 +18,19 @@ const TARGETS = [
   'someone else',
   'someone higher up',
   'someone above you',
+  // G7: legal escalation ("escalate to legal", "talk to your lawyer"). " to legal " needs the
+  // preposition, so "is this legal" does not count.
+  'to legal',
+  'your legal team',
+  'your legal department',
+  'your lawyer',
+  'your attorney',
+  'your counsel',
+  'your legal counsel',
+  'your vp',
+  'your director',
+  'your account holder',
+  'the account holder',
 ];
 const REQUESTS = [
   'speak to',

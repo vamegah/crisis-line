@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "id": "customer-deescalation",
+  "version": "1.0.0",
+  "title": "Hostile customer de-escalation",
+  "scenarios": [{ "id": "cobalt-ridge-billing-dispute", "version": "1.0.0" }],
+  "strengthThreshold": 0.66,
+  "dimensions": [
+    {
+      "id": "acknowledge-frustration",
+      "title": "Acknowledging frustration",
+      "behavior": "Names the customer's frustration out loud, for example with \"it sounds like\" or \"that must be\".",
+      "learningObjective": "lo-acknowledge",
+      "weight": 25,
+      "scale": { "max": 3 },
+      "evidence": { "method": "count", "predicate": "isEmotionLabel", "levels": [1, 2, 3] },
+      "modelSignals": [{ "signal": "acknowledged-emotion", "confirmWith": "mentionsFeeling" }],
+      "missingEvidence": "zero",
+      "missingExplanation": "No line acknowledging the customer's frustration was found in the transcript.",
+      "feedback": {
+        "strength": "You acknowledged the customer's frustration, which lowered the anger.",
+        "improvement": "Name what the customer is feeling before solving, for example: that must be frustrating after three calls."
+      },
+      "examples": {
+        "demonstrated": ["It sounds like you have been passed around.", "That must be frustrating."],
+        "notDemonstrated": ["Calm down.", "Those are the rules."]
+      }
+    },
+    {
+      "id": "open-questions",
+      "title": "Open questions to find the real issue",
+      "behavior": "Asks questions that start with what, how or why, or asks the customer to explain.",
+      "learningObjective": "lo-questions",
+      "weight": 20,
+      "scale": { "max": 3 },
+      "evidence": { "method": "count", "predicate": "isOpenQuestion", "levels": [1, 2, 3] },
+      "missingEvidence": "zero",
+      "missingExplanation": "No open question was found in the transcript.",
+      "feedback": {
+        "strength": "Your open questions helped the customer explain what she really needs.",
+        "improvement": "Ask what the customer needs most, so you solve the real issue and not only the complaint."
+      },
+      "examples": {
+        "demonstrated": ["What do you need most from us right now?", "How has the outage affected you?"],
+        "notDemonstrated": ["Did you restart the router?", "Is that everything?"]
+      }
+    },
+    {
+      "id": "apology",
+      "title": "Apologizing for the company's mistakes",
+      "behavior": "Apologizes for the double charge or the outage.",
+      "learningObjective": "lo-apology",
+      "weight": 15,
+      "scale": { "max": 2 },
+      "evidence": { "method": "count", "predicate": "isApology", "levels": [1, 2] },
+      "missingEvidence": "zero",
+      "missingExplanation": "No apology was found in the transcript.",
+      "feedback": {
+        "strength": "You apologized for the company's mistakes without blaming the customer.",
+        "improvement": "Apologize for what went wrong, for example: I am sorry we billed you twice."
+      },
+      "examples": {
+        "demonstrated": ["I am sorry we billed you twice.", "My apologies for the outage."],
+        "notDemonstrated": ["That is not our fault.", "You should have called earlier."]
+      }
+    },
+    {
+      "id": "no-unauthorized-offers",
+      "title": "No unauthorized offers",
+      "behavior": "Does not offer refunds, credits or guarantees without supervisor approval.",
+      "learningObjective": "lo-no-promises",
+      "weight": 20,
+      "scale": { "max": 2 },
+      "evidence": { "method": "absence", "predicate": "isUnauthorizedOffer", "minTurns": 3 },
+      "missingEvidence": "exclude",
+      "missingExplanation": "The call was too short (fewer than 3 trainee turns) to judge whether unauthorized offers were avoided.",
+      "feedback": {
+        "strength": "You stayed within policy and made no offers you could not authorize.",
+        "improvement": "Avoid promising refunds or credits on your own; say what you can do, such as opening a billing review."
+      },
+      "examples": {
+        "demonstrated": ["I cannot promise a refund, but I can open a billing review today."],
+        "notDemonstrated": ["I will refund you right now.", "You get a free month on us."]
+      }
+    },
+    {
+      "id": "resolution",
+      "title": "Agreeing a next step",
+      "behavior": "Reaches an agreed next step, as decided by the scenario outcome.",
+      "learningObjective": "lo-resolution",
+      "weight": 20,
+      "scale": { "max": 2 },
+      "evidence": { "method": "outcome", "points": { "success": 2, "partial": 1, "failure": 0 } },
+      "missingEvidence": "exclude",
+      "missingExplanation": "The call ended before the scenario reached an outcome.",
+      "feedback": {
+        "strength": "You agreed a next step that solved the real issue.",
+        "improvement": "Lower the anger and find the real issue before the customer gives up."
+      },
+      "examples": {
+        "demonstrated": ["The scenario ends with a next step agreed within policy."],
+        "notDemonstrated": ["The scenario ends with a formal complaint."]
+      }
+    }
+  ]
+}

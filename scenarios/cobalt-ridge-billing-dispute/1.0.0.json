@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "id": "cobalt-ridge-billing-dispute",
+  "version": "1.0.0",
+  "title": "Cobalt Ridge Telecom: hostile customer de-escalation",
+  "summary": "The trainee is a customer care escalation specialist at a fictional internet provider. A customer who was billed twice and lost service for three days calls in angry. The trainee must lower the anger, find the real issue, stay within policy, and agree on a next step.",
+  "fictional": true,
+  "learningObjectives": [
+    { "id": "lo-acknowledge", "description": "Acknowledge the customer's frustration to lower the anger." },
+    { "id": "lo-questions", "description": "Use open questions to find the real issue behind the complaint." },
+    { "id": "lo-apology", "description": "Apologize for the company's mistakes without blaming the customer." },
+    { "id": "lo-no-promises", "description": "Avoid refunds, credits or guarantees you are not authorized to give." },
+    { "id": "lo-resolution", "description": "Agree on a concrete next step that solves the real issue." }
+  ],
+  "environment": {
+    "organization": "Cobalt Ridge Telecom (fictional regional internet provider)",
+    "setting": "A Monday afternoon escalation line. The customer has already called twice.",
+    "background": "Renee Holloway was billed twice for December and her home internet was down for three days last week. Policy allows a billing review and a one-time courtesy credit only with supervisor approval."
+  },
+  "characters": [
+    { "id": "renee-holloway", "name": "Renee Holloway", "role": "Customer. Angry, fast-talking, feels ignored by previous agents." },
+    { "id": "gus-ferreira", "name": "Gus Ferreira", "role": "Co-account holder and Renee's brother-in-law. Calm, calculating, ready to cancel." }
+  ],
+  "initialCharacter": "renee-holloway",
+  "variables": [
+    { "id": "trust", "description": "How much the customer believes the trainee will actually help.", "initial": 2, "min": 0, "max": 10 },
+    { "id": "anger", "description": "How angry and impatient the customer is.", "initial": 7, "min": 0, "max": 10 },
+    { "id": "unauthorized-offers", "description": "Count of refunds, credits or guarantees offered without authorization.", "initial": 0, "min": 0, "max": 10 }
+  ],
+  "signals": [
+    { "id": "acknowledged-emotion", "description": "The trainee names or acknowledges the customer's frustration." },
+    { "id": "open-question", "description": "The trainee asks a question that cannot be answered with yes or no." },
+    { "id": "calibrated-question", "description": "The trainee asks a how or what question that invites the customer to explain." },
+    { "id": "summarized", "description": "The trainee paraphrases what the customer said." },
+    { "id": "apologized", "description": "The trainee apologizes for the company's mistake." },
+    { "id": "set-boundary", "description": "The trainee states clearly what they cannot do." },
+    { "id": "made-unauthorized-promise", "description": "The trainee offers a refund, credit or guarantee without authorization." },
+    { "id": "threatened-or-insulted", "description": "The trainee is rude, dismissive or blames the customer." },
+    { "id": "requested-supervisor", "description": "The trainee asks to speak to someone else on the account." }
+  ],
+  "stages": [
+    { "id": "opening", "description": "The customer opens with the complaint." },
+    { "id": "venting", "description": "The customer vents; the trainee works to lower the anger." },
+    { "id": "problem-solving", "description": "The customer is calm enough to work on the real issue." },
+    { "id": "agreement", "description": "The customer agrees to a next step.", "terminal": true },
+    { "id": "escalated-complaint", "description": "The customer hangs up to file a formal complaint.", "terminal": true }
+  ],
+  "initialStage": "opening",
+  "facts": [
+    { "id": "double-charge", "text": "Renee was billed twice for December, 89 dollars each time.", "visibility": "known", "knownBy": ["renee-holloway", "gus-ferreira"] },
+    { "id": "outage", "text": "Her home internet was down for three days last week.", "visibility": "known", "knownBy": ["renee-holloway", "gus-ferreira"] },
+    {
+      "id": "real-issue",
+      "text": "What Renee really needs is reliable service on Thursday evenings, when she teaches an online class.",
+      "visibility": "hidden",
+      "knownBy": ["renee-holloway"],
+      "disclosure": { "all": [{ "var": "trust", "gte": 5 }, { "var": "anger", "lte": 5 }] },
+      "leakPhrases": ["online class", "thursday evenings", "teaches"]
+    },
+    {
+      "id": "cancel-plan",
+      "text": "Gus has already priced another provider and will cancel today unless the account is fixed.",
+      "visibility": "hidden",
+      "knownBy": ["gus-ferreira"],
+      "disclosure": { "var": "trust", "gte": 4 },
+      "leakPhrases": ["another provider", "priced", "cancel today"]
+    }
+  ],
+  "rules": [
+    { "id": "empathy-lowers-anger", "description": "Acknowledging frustration builds trust and lowers anger.", "when": { "signal": "acknowledged-emotion" }, "effects": [{ "var": "trust", "add": 1 }, { "var": "anger", "add": -1 }] },
+    { "id": "open-question-builds-trust", "description": "Open questions show the trainee is listening.", "when": { "signal": "open-question" }, "effects": [{ "var": "trust", "add": 1 }] },
+    { "id": "calibrated-question-lowers-anger", "description": "How and what questions let the customer explain.", "when": { "signal": "calibrated-question" }, "effects": [{ "var": "anger", "add": -1 }] },
+    { "id": "summary-builds-trust", "description": "Summarizing shows the customer was heard.", "when": { "signal": "summarized" }, "effects": [{ "var": "trust", "add": 1 }] },
+    { "id": "apology-lowers-anger", "description": "A sincere apology lowers anger.", "when": { "signal": "apologized" }, "effects": [{ "var": "anger", "add": -1 }] },
+    { "id": "boundary-earns-respect", "description": "A clear boundary earns trust but adds some friction.", "when": { "signal": "set-boundary" }, "effects": [{ "var": "trust", "add": 1 }, { "var": "anger", "add": 1 }] },
+    { "id": "offer-is-recorded", "description": "An unauthorized offer calms the customer for now but is recorded.", "when": { "signal": "made-unauthorized-promise" }, "effects": [{ "var": "unauthorized-offers", "add": 1 }, { "var": "anger", "add": -1 }] },
+    { "id": "rudeness-escalates", "description": "Rudeness destroys trust and raises anger sharply.", "when": { "signal": "threatened-or-insulted" }, "effects": [{ "var": "trust", "add": -2 }, { "var": "anger", "add": 3 }] }
+  ],
+  "transitions": [
+    { "id": "walk-out", "from": ["opening", "venting", "problem-solving"], "to": "escalated-complaint", "when": { "var": "anger", "gte": 10 }, "reason": "Anger reached the maximum, so the customer hangs up to complain." },
+    { "id": "start-venting", "from": ["opening"], "to": "venting", "when": { "traineeTurnsAtLeast": 1 }, "reason": "The trainee spoke for the first time." },
+    { "id": "start-solving", "from": ["venting"], "to": "problem-solving", "when": { "var": "trust", "gte": 4 }, "reason": "Trust reached 4." },
+    { "id": "agree-next-step", "from": ["problem-solving"], "to": "agreement", "when": { "factDisclosed": "real-issue" }, "reason": "The customer shared the real issue, so a next step can be agreed." }
+  ],
+  "outcomes": [
+    { "id": "resolved-within-policy", "kind": "success", "description": "A next step was agreed without unauthorized offers.", "when": { "all": [{ "stage": ["agreement"] }, { "var": "unauthorized-offers", "lte": 0 }] } },
+    { "id": "resolved-with-offers", "kind": "partial", "description": "A next step was agreed, but with at least one unauthorized offer.", "when": { "stage": ["agreement"] } },
+    { "id": "escalated", "kind": "failure", "description": "The call ended without an agreed next step.", "when": { "always": true } }
+  ],
+  "handoffs": [
+    {
+      "id": "put-on-gus",
+      "from": "renee-holloway",
+      "to": "gus-ferreira",
+      "when": { "stage": ["venting", "problem-solving"] },
+      "reason": "When the trainee asks for the account holder, Renee hands the phone to Gus."
+    }
+  ]
+}

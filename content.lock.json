@@ -1,17 +1,29 @@
 {
   "version": 1,
   "scenarios": {
+    "brightline-contaminated-batch@1.0.0": "18aa7c79a12e389b5c7fada5e3bc723745469e7f8a892435c39c3f0bd86175ea",
+    "cobalt-ridge-billing-dispute@1.0.0": "f8b4e1735525be6ff5833657ae42224dcffc3c13ec91d2efbf6871c0f0d089be",
     "harbor-freight-ransomware@1.0.0": "5da44a27ddd9c9792b1a177a6e9f4ab011db9616b12519fa395d4b1e621032b6",
-    "harbor-freight-ransomware@1.1.0": "c35d76734a85d75b92165c2f18a9be8df509967a09ca10925df830f1d1b9b14e"
+    "harbor-freight-ransomware@1.1.0": "c35d76734a85d75b92165c2f18a9be8df509967a09ca10925df830f1d1b9b14e",
+    "kestrel-lane-outage-bridge@1.0.0": "a54f7bbb5e7b08c04527cb32c3ed1146b73bf5decb37be60cc79668908aab16a"
   },
   "personas": {
     "dale-pruitt.json": "f25d85423d574e3726f4da67c85bbb1052f7154d6dd932ca8e3ee57465b060c3",
     "dale-pruitt@1.1.0.json": "a47c22ba35e16dc7bea67dde45d964fe6286aecedd3a98f0356e1559e7285522",
+    "dana-whitfield.json": "609c70d10cd53d570a6e420f91de8edc0846b7514b0cb3ec8538662832b6f3e3",
+    "gus-ferreira.json": "af0822b3215f5d2f07e09d0e1d4d5faa9196d699aed6940f9ee19e00e874217d",
+    "helena-cruz.json": "7191d3f28ee1999bc78d3aee9d17c3912f6cb7c7c4e777c9472b857119f30748",
     "mara-voss.json": "d0843abddf10a58e67c7576241a4663b14cedb7781f62cd8f9cf08d986e8e9ec",
-    "mara-voss@1.1.0.json": "06102bc31e6a2d9534c87f5e008cad208ed4f14572d7bc04b8ff6f0ab59e184e"
+    "mara-voss@1.1.0.json": "06102bc31e6a2d9534c87f5e008cad208ed4f14572d7bc04b8ff6f0ab59e184e",
+    "marcus-reed.json": "277409943970e64832074d5943ef850a45ede6d5704ebf943f4a8e09db08cb67",
+    "owen-marsh.json": "48c9865cf52fd62f2557e9da4ec0006750a599dfe3be1ef6d86c50b232fe5a0e",
+    "renee-holloway.json": "9553c6176939e515de34dae19d60f4efeb22f298535b84eadc5e6a4fa739e932"
   },
   "rubrics": {
+    "customer-deescalation@1.0.0": "ec37c822017e7dac609e41c0d66fbbd2f440d7dbca14ecc07f8b64f298c3bb8d",
+    "incident-command@1.0.0": "ff4599e4b2b8e040daacd563e5b8a21706305719ae18549af4b271046d6879ea",
     "negotiation-core@1.0.0": "fce24e7a5bb739bd04325be34cc49aa4bfe3fba738e0018d324a21138001cb7d",
-    "negotiation-core@1.1.0": "305415b9e3841584504b43998ac4f7fd8d15b19a7b54465a7f36026cf2abb0cf"
+    "negotiation-core@1.1.0": "305415b9e3841584504b43998ac4f7fd8d15b19a7b54465a7f36026cf2abb0cf",
+    "supplier-crisis@1.0.0": "94318d950525cc2edbd4cff160eaa5413541ff5023f6260830e164262a68010e"
   }
 }

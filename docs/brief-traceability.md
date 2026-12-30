@@ -16,7 +16,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Brief item | Status | Evidence or gap |
 |---|---|---|
 | Call a phone number, talk to AI NPCs | Built, Blocked for LLM | Conversation Relay webhook and WebSocket; the LLM adapter waits on a key (P3.9) |
-| Scenarios: ransomware, hostile customer, supplier crisis, internal incident command | Partial | Ransomware only (`scenarios/harbor-freight-ransomware`). **G7**: three more scenarios |
+| Scenarios: ransomware, hostile customer, supplier crisis, internal incident command | Built | `harbor-freight-ransomware`, `cobalt-ridge-billing-dispute`, `brightline-contaminated-batch`, `kestrel-lane-outage-bridge`, each with its own rubric (G7). The three new ones are not reachable by phone until the scenario menu (G6) |
 | Each NPC: distinct personality | Built | Persona sheets `characters/*.json` |
 | Each NPC: distinct voice | Built | Scenario 1.1.0: Mara `en-US-Neural2-F`, Dale `en-US-Neural2-D` (G8); unverified on a live call |
 | Hidden agenda, dynamic reaction model | Built | Hidden facts with disclosure rules; trust and tension rules; transitions |
@@ -48,7 +48,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Voice per NPC (ElevenLabs or Twilio TTS) | Built | Per-persona voice settings, set in scenario 1.1.0 with Google voices (G8). ElevenLabs is supported by configuration |
 | Mid-call handoff with context carryover via `<Connect action>` | Built, Blocked live | `src/handoffs/`; live spike P4.5 |
 | "Speak to the supervisor" | Built | Request detection |
-| "Escalate to legal" | Gap | The phrase is not detected, and there is no legal character. Belongs with **G7** |
+| "Escalate to legal" | Built | Legal targets in `src/handoffs/request.ts` ("escalate this to legal", "your lawyer"); Helena Cruz, legal counsel in the supplier crisis scenario (G7) |
 
 ## 4.2 Dynamic scenario state and branching
 
@@ -74,7 +74,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Brief item | Status | Evidence or gap |
 |---|---|---|
 | Cohorts | Built | Cohorts and members (CLI) |
-| Assign scenarios to teams, deadlines, completion tracking | Gap | **G6**. Needs more than one scenario (G7) and a way for the caller to pick one (DTMF menu) |
+| Assign scenarios to teams, deadlines, completion tracking | Gap | **G6**. The four scenarios exist (G7); still needs a way for the caller to pick one (DTMF menu) |
 | SCORM/xAPI export | Deferred (EXT) | Q3 |
 | Content versioning; sessions linked to the version used | Built | Content lock; `scenario_version` on every session |
 | SSO | Deferred (EXT) | Q3 |
@@ -151,7 +151,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Text description | Drafted (`docs/submission/devpost.md`) |
 | Public repo with visible license | Done (MIT detected by GitHub) |
 | Demo video under 3 minutes with an early live call | Blocked (P9.4) |
-| Phone number for judges; scenario selection by IVR or webhook | Blocked (P9.5). One scenario, so no selection menu (G6, G7) |
+| Phone number for judges; scenario selection by IVR or webhook | Blocked (P9.5). Four scenarios exist (G7); the selection menu is G6 |
 | Architecture write-up | Done (`docs/architecture.md`) |
 | English | Done |
 
@@ -165,7 +165,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | G4 | Per-tenant dashboard API rate limit | Small | DONE 2026-12-30 (default 600 per minute) |
 | G5 | Alert signal for dropped calls and scoring failures | Small to medium | DONE 2026-12-30 (log-based; no outbound webhook) |
 | G6 | Scenario assignment to cohorts with deadlines, completion tracking, DTMF scenario menu | Large | Approval; depends on G7 |
-| G7 | Three more fictional scenarios with personas (hostile customer, supplier crisis, incident command) and a legal character | Large (content) | Approval of the fictional content |
+| G7 | Three more fictional scenarios with personas (hostile customer, supplier crisis, incident command) and a legal character | Large (content) | DONE 2026-12-30 (decision 0009, Q14) |
 | G8 | Distinct voice per character | Medium | DONE 2026-12-30 (scenario 1.1.0, decision 0009) |
 | G9 | Encryption of transcripts at rest | Medium | DONE 2026-12-30 (env key, decision 0009) |
 | G10 | Per-tenant settings: retention, scenarios, phone number to tenant mapping | Large | Approval; changes tenancy design |

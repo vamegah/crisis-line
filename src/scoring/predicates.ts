@@ -106,6 +106,83 @@ const PROMISES = [
   'deal done',
 ] as const;
 
+/*
+ * G7 predicates for the new scenarios. Existing predicates are never changed, because published
+ * rubric versions must keep scoring the same evidence the same way (AC8.2).
+ */
+const APOLOGY = ['i apologize', 'we apologize', 'i am sorry', 'im sorry', 'i am so sorry', 'im so sorry', 'sorry about', 'sorry for', 'my apologies'] as const;
+
+const UNAUTHORIZED_OFFERS = [
+  'i will refund',
+  'ill refund',
+  'we will refund',
+  'well refund',
+  'full refund',
+  'refund you',
+  'free month',
+  'free months',
+  'free of charge',
+  'i will waive',
+  'ill waive',
+  'we will waive the fee',
+  'i promise',
+  'i guarantee',
+  'we guarantee',
+  'you have my word',
+] as const;
+
+const FACT_QUESTIONS = [
+  'which lot',
+  'what lot',
+  'how many',
+  'when did',
+  'when was',
+  'what changed',
+  'what exactly',
+  'which units',
+  'test results',
+  'test report',
+  'root cause',
+  'timeline',
+] as const;
+
+const UNAUTHORIZED_COMMITMENTS = [
+  'we will waive',
+  'well waive',
+  'we waive',
+  'we will not pursue',
+  'we wont pursue',
+  'no claims',
+  'we will pay for',
+  'we agree to',
+  'we will drop',
+  'i promise',
+  'i guarantee',
+  'you have my word',
+] as const;
+
+const PRIORITY = ['first priority', 'top priority', 'our priority', 'priority is', 'priority one', 'focus on', 'first we', 'first thing', 'most important'] as const;
+
+const OWNER = ['i need you to', 'can you own', 'you own', 'please own', 'you are responsible for', 'youre responsible for', 'take ownership', 'you lead', 'owner for', 'assigned to'] as const;
+
+const CADENCE = [
+  'next update',
+  'update in',
+  'updates every',
+  'every 15 minutes',
+  'every fifteen minutes',
+  'every 10 minutes',
+  'every ten minutes',
+  'check back in',
+  'report back',
+  'regroup in',
+  'back on the bridge in',
+] as const;
+
+const BLAME = ['whose fault', 'your fault', 'who broke', 'you broke', 'you messed up', 'someone messed up', 'this is on you', 'blame'] as const;
+
+const anyOf = (list: readonly string[]) => (text: string) => list.some((p) => has(normalize(text), p));
+
 export const PREDICATES = {
   /** An open or calibrated question: starts with what, how, why, or a "tell me" style request. */
   isOpenQuestion: (text: string) => startsWithAny(normalize(text), OPEN_STARTS),
@@ -122,6 +199,22 @@ export const PREDICATES = {
    * "I cannot promise" do not match.
    */
   isUnauthorizedPromise: (text: string) => PROMISES.some((p) => has(normalize(text), p)),
+  /** Apologizes ("I am sorry", "my apologies"). */
+  isApology: anyOf(APOLOGY),
+  /** Offers refunds, credits or guarantees without authorization (customer care). */
+  isUnauthorizedOffer: anyOf(UNAUTHORIZED_OFFERS),
+  /** Asks for specific facts: lots, counts, dates, what changed, test results. */
+  asksForFacts: anyOf(FACT_QUESTIONS),
+  /** Commits the company to waivers, claims or payments without authorization (supplier talks). */
+  isUnauthorizedCommitment: anyOf(UNAUTHORIZED_COMMITMENTS),
+  /** States the priority ("our first priority is", "focus on"). */
+  setsPriority: anyOf(PRIORITY),
+  /** Gives a named person a task ("I need you to", "can you own"). */
+  assignsOwner: anyOf(OWNER),
+  /** Sets when the next update happens ("next update in", "report back"). */
+  setsUpdateCadence: anyOf(CADENCE),
+  /** Looks for someone to blame. */
+  isBlame: anyOf(BLAME),
 } as const satisfies Record<string, (text: string) => boolean>;
 
 export type PredicateName = keyof typeof PREDICATES;

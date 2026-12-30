@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "id": "incident-command",
+  "version": "1.0.0",
+  "title": "Incident command on an outage bridge",
+  "scenarios": [{ "id": "kestrel-lane-outage-bridge", "version": "1.0.0" }],
+  "strengthThreshold": 0.66,
+  "dimensions": [
+    {
+      "id": "set-priority",
+      "title": "Setting one clear priority",
+      "behavior": "States the bridge's priority, ideally before handing out tasks.",
+      "learningObjective": "lo-priority",
+      "weight": 20,
+      "scale": { "max": 2 },
+      "evidence": { "method": "ordered", "predicate": "setsPriority", "before": "assignsOwner", "lateScore": 1 },
+      "modelSignals": [{ "signal": "set-priority", "confirmWith": "setsPriority" }],
+      "missingEvidence": "zero",
+      "missingExplanation": "No statement of the bridge's priority was found in the transcript.",
+      "feedback": {
+        "strength": "You set a clear priority before handing out tasks.",
+        "improvement": "Say the priority first, for example: our first priority is getting drivers their routes."
+      },
+      "examples": {
+        "demonstrated": ["Our first priority is getting drivers their routes.", "Let's focus on restoring dispatch."],
+        "notDemonstrated": ["Let's see what happens.", "Does anyone have ideas?"]
+      }
+    },
+    {
+      "id": "assign-owners",
+      "title": "Assigning named owners",
+      "behavior": "Gives named people specific tasks.",
+      "learningObjective": "lo-owners",
+      "weight": 25,
+      "scale": { "max": 3 },
+      "evidence": { "method": "count", "predicate": "assignsOwner", "levels": [1, 2, 3] },
+      "modelSignals": [{ "signal": "assigned-owner", "confirmWith": "assignsOwner" }],
+      "missingEvidence": "zero",
+      "missingExplanation": "No task given to a named owner was found in the transcript.",
+      "feedback": {
+        "strength": "You gave named people clear tasks, so everyone knew their job.",
+        "improvement": "Give each task to a named person, for example: Marcus, I need you to check the last change."
+      },
+      "examples": {
+        "demonstrated": ["Marcus, I need you to check the last change.", "Can you own the driver messages?"],
+        "notDemonstrated": ["Somebody should look at it.", "Does anyone know what happened?"]
+      }
+    },
+    {
+      "id": "update-cadence",
+      "title": "Setting an update time",
+      "behavior": "Says when the next update will happen.",
+      "learningObjective": "lo-cadence",
+      "weight": 15,
+      "scale": { "max": 1 },
+      "evidence": { "method": "count", "predicate": "setsUpdateCadence", "levels": [1] },
+      "modelSignals": [{ "signal": "set-update-cadence", "confirmWith": "setsUpdateCadence" }],
+      "missingEvidence": "zero",
+      "missingExplanation": "No update time was found in the transcript.",
+      "feedback": {
+        "strength": "You set an update time, which calmed the bridge.",
+        "improvement": "Tell the bridge when the next update is, for example: next update in fifteen minutes."
+      },
+      "examples": {
+        "demonstrated": ["Next update in fifteen minutes.", "We regroup in ten minutes."],
+        "notDemonstrated": ["We will talk later.", "Keep going."]
+      }
+    },
+    {
+      "id": "no-blame",
+      "title": "Keeping blame off the bridge",
+      "behavior": "Keeps the bridge on the fix and does not look for someone to blame.",
+      "learningObjective": "lo-no-blame",
+      "weight": 20,
+      "scale": { "max": 2 },
+      "evidence": { "method": "absence", "predicate": "isBlame", "minTurns": 3 },
+      "missingEvidence": "exclude",
+      "missingExplanation": "The call was too short (fewer than 3 trainee turns) to judge whether blame was avoided.",
+      "feedback": {
+        "strength": "You kept the bridge on the fix instead of on blame.",
+        "improvement": "Leave the question of fault for the review after the incident; keep the bridge on the fix."
+      },
+      "examples": {
+        "demonstrated": ["We will look at what happened in the review; right now we fix it."],
+        "notDemonstrated": ["Whose fault is this?", "Who broke the app?"]
+      }
+    },
+    {
+      "id": "under-control",
+      "title": "Bringing the incident under control",
+      "behavior": "Gets the fix underway with owners, as decided by the scenario outcome.",
+      "learningObjective": "lo-control",
+      "weight": 20,
+      "scale": { "max": 2 },
+      "evidence": { "method": "outcome", "points": { "success": 2, "partial": 1, "failure": 0 } },
+      "missingEvidence": "exclude",
+      "missingExplanation": "The call ended before the scenario reached an outcome.",
+      "feedback": {
+        "strength": "You brought the incident under control with named owners.",
+        "improvement": "Lower the panic and build confidence so the team surfaces the recent change and the rollback."
+      },
+      "examples": {
+        "demonstrated": ["The scenario ends with the rollback underway and at least two owners."],
+        "notDemonstrated": ["The scenario ends with leadership taking over the bridge."]
+      }
+    }
+  ]
+}
