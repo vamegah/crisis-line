@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Alerter, alertForEndReason } from './observability/alerts.js';
+import { FieldCipher, withFieldEncryption } from './privacy/encryption.js';
 import { Metrics } from './observability/metrics.js';
 import { CallLimiter } from './voice/call-limits.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -53,6 +54,8 @@ export interface AppDeps {
 
 export interface BuiltApp {
   app: FastifyInstance;
+  /** The store as the app uses it: transcripts and summaries decrypted on read (G9). */
+  store: Store;
   sessions: SessionService;
   scenarios: ScenarioService;
   dialogue: DialogueService;
@@ -86,6 +89,8 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     },
   };
   const newId = deps.newId ?? randomUUID;
+  // G9: transcript text and summaries are encrypted before they reach the store, on every path.
+  const store = withFieldEncryption(deps.store, new FieldCipher(config.encryption.active, config.encryption.previous));
   const validator = deps.validator ?? createTwilioSignatureValidator(config.twilioAuthToken);
   // Tenant comes from server configuration in CORE, never from the request (decision Q3).
   const tenant: TenantContext = { tenantId: config.defaultTenantId };
@@ -119,7 +124,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     from === undefined ? undefined : callerKey(config.traineeKeySecret ?? processSalt, from);
 
   const scoring = new ScoringService({
-    repo: deps.store,
+    repo: store,
     scenarios: deps.registry,
     rubrics: deps.rubrics,
     clock,
@@ -127,7 +132,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     logger: deps.logger,
   });
   const sessions = new SessionService({
-    repo: deps.store,
+    repo: store,
     clock,
     newId,
     timers,
@@ -159,12 +164,12 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
         });
     },
   });
-  const scenarios = new ScenarioService({ registry: deps.registry, events: deps.store, clock, logger: deps.logger });
+  const scenarios = new ScenarioService({ registry: deps.registry, events: store, clock, logger: deps.logger });
   const memory = new ConversationMemory();
-  const transcripts = new TranscriptService({ repo: deps.store, clock, logger: deps.logger });
-  const consent = new ConsentService({ repo: deps.store, clock, logger: deps.logger, maxUnclearAnswers: 1 });
+  const transcripts = new TranscriptService({ repo: store, clock, logger: deps.logger });
+  const consent = new ConsentService({ repo: store, clock, logger: deps.logger, maxUnclearAnswers: 1 });
   const retention = new RetentionService({
-    repo: deps.store,
+    repo: store,
     clock,
     logger: deps.logger,
     // One configured tenant in CORE; a per-tenant settings table comes with the admin dashboard.
@@ -196,7 +201,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     if (secret === undefined || from === undefined) return undefined;
     const key = callerKey(secret, from);
     if (key === undefined) return undefined;
-    const trainee = await deps.store.getOrCreateTrainee(tenant, { callerKey: key, newId: newId(), now: clock.now().toISOString() });
+    const trainee = await store.getOrCreateTrainee(tenant, { callerKey: key, newId: newId(), now: clock.now().toISOString() });
     await autoEnroll(trainee.id);
     return trainee.id;
   };
@@ -210,10 +215,10 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     if (cohortId === undefined) return;
     const correlationId = `job-enroll-${randomUUID()}`;
     try {
-      const members = await deps.store.listCohortMembers(tenant, cohortId);
+      const members = await store.listCohortMembers(tenant, cohortId);
       if (members.some((m) => m.kind === 'trainee' && m.memberId === traineeId)) return;
-      await deps.store.addCohortMember(tenant, { cohortId, kind: 'trainee', memberId: traineeId });
-      await deps.store.appendAudit(tenant, {
+      await store.addCohortMember(tenant, { cohortId, kind: 'trainee', memberId: traineeId });
+      await store.appendAudit(tenant, {
         actor: 'system:auto-enroll',
         action: 'cohort.member_added',
         target: `cohort:${cohortId}`,
@@ -226,10 +231,10 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     }
   };
 
-  registerHealthRoutes(app, { repo: deps.store });
-  const reports = new ReportService({ repo: deps.store, scenarios: deps.registry, scoring });
+  registerHealthRoutes(app, { repo: store });
+  const reports = new ReportService({ repo: store, scenarios: deps.registry, scoring });
   registerDashboardApi(app, {
-    store: deps.store,
+    store: store,
     clock,
     logger: deps.logger,
     reports,
@@ -294,5 +299,5 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   }
 
   deps.logger.info({ model: deps.model.name }, 'dialogue model configured');
-  return { app, sessions, scenarios, dialogue, memory, handoffs, consent, transcripts, retention, scoring, metrics, limiter, alerter };
+  return { app, store, sessions, scenarios, dialogue, memory, handoffs, consent, transcripts, retention, scoring, metrics, limiter, alerter };
 }

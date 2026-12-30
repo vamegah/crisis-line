@@ -96,6 +96,8 @@ export function demoScenario(): ScenarioDefinition {
 export const TEST_AUTH_TOKEN = 'canary-auth-token-0f1e2d3c4b5a69788796a5b4c3d2e1f0';
 /** Dummy trainee key secret for tests only; also a log canary. */
 export const TEST_TRAINEE_SECRET = 'canary-trainee-secret-1a2b3c4d5e6f708192a3b4c5d6e7f8091';
+/** Dummy 32-byte encryption key for tests only (base64); also a log canary. */
+export const TEST_ENCRYPTION_KEY = Buffer.from('canary-encryption-key-32-bytes!!', 'utf8').toString('base64');
 export const TEST_BASE_URL = 'https://crisisline.test';
 /** Fictional numbers in the reserved 555-0100..0199 range. */
 export const FICTIONAL_CALLER = '+12065550142';
@@ -114,6 +116,7 @@ export function makeConfig(overrides: Record<string, string> = {}): AppConfig {
     DATABASE_PATH: ':memory:',
     SILENCE_TIMEOUT_MS: '0',
     TRAINEE_KEY_SECRET: TEST_TRAINEE_SECRET,
+    TRANSCRIPT_ENCRYPTION_KEY: TEST_ENCRYPTION_KEY,
     PURGE_INTERVAL_MS: '0',
     ...overrides,
   });
@@ -136,7 +139,7 @@ export class LogSink {
   }
 }
 
-export function makeLogger(sink: LogSink, secrets: string[] = [TEST_AUTH_TOKEN, TEST_TRAINEE_SECRET]) {
+export function makeLogger(sink: LogSink, secrets: string[] = [TEST_AUTH_TOKEN, TEST_TRAINEE_SECRET, TEST_ENCRYPTION_KEY]) {
   return createLogger({ level: 'debug', secrets, dest: sink });
 }
 

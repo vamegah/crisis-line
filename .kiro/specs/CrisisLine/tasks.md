@@ -140,7 +140,7 @@ Dep: Phase 8 approved.
 
 ## Gap backlog from the brief review (approved by the owner 2026-12-30)
 
-Source: `docs/brief-traceability.md` (2026-12-30). Owner approved all of G1 to G13 to build before the deadline (Q11). G1 to G5 done 2026-12-30 (branch feat/gaps-batch-1). EXT items (SSO, SCORM/xAPI, SMS or email scorecards, audio recording) stay deferred by decision 0001.
+Source: `docs/brief-traceability.md` (2026-12-30). Owner approved all of G1 to G13 to build before the deadline (Q11). G1 to G5 done 2026-12-30 (branch feat/gaps-batch-1); G9 done 2026-12-30 (branch feat/gap-g9-encryption). Option choices: decision 0009. EXT items (SSO, SCORM/xAPI, SMS or email scorecards, audio recording) stay deferred by decision 0001.
 
 - [x] **G1** Frequently missed rubric items in the cohort and trainee reports. Brief 4.3. Size S.
 - [x] **G2** Timestamps on feedback moments (timestamped highlights). Brief 4.3. Size S.
@@ -150,7 +150,7 @@ Source: `docs/brief-traceability.md` (2026-12-30). Owner approved all of G1 to G
 - [ ] **G6** Assign scenarios to cohorts with deadlines and completion tracking; DTMF scenario menu on the call. Brief 3, 4.4. Size L. Dep: G7.
 - [ ] **G7** Three more fictional scenarios with personas and rubric mapping (hostile customer, supplier crisis, internal incident command), including a legal escalation character. Brief 1, 4.1. Size L (content).
 - [ ] **G8** Distinct verified voice per character (new content versions; persona loader supports versioned files). Brief 1, 4.1. Size M.
-- [ ] **G9** Transcript encryption at rest. Brief 6, Security. Size M. Security: High.
+- [x] **G9** Transcript encryption at rest. Brief 6, Security. Size M. Security: High.
 - [ ] **G10** Per-tenant settings: retention, scenarios, number-to-tenant mapping. Brief 6. Size L. Security: High.
 - [ ] **G11** Scenario authoring UI. Brief 3. Size L.
 - [ ] **G12** PostgreSQL store (only if SQLite is not acceptable). Brief 5. Size L.

@@ -132,7 +132,7 @@ flowchart LR
 | Tenant from configuration (calls) or the token (dashboard), never from the request | `src/app.ts`, `src/admin/auth.ts` |
 | Role permissions and per-trainee scope on every API route | `src/admin/rbac.ts`, `src/admin/routes.ts` |
 | Hidden facts never in prompts until authorized; model output checked again | `src/characters/prompt.ts`, `src/characters/output.ts` |
-| No raw audio; transcripts only after consent, redacted, 30-day retention | `src/memory/transcript.ts`, `src/privacy/` |
+| No raw audio; transcripts only after consent, redacted, encrypted at rest (AES-256-GCM), 30-day retention | `src/memory/transcript.ts`, `src/privacy/` |
 | Pseudonymous trainees (HMAC of the caller number) and deletion | `src/privacy/trainee-key.ts`, `src/privacy/retention.ts` |
 | Logs scrub secrets and phone numbers, never contain caller speech, always carry a correlation ID | `src/observability/logger.ts` |
 | Rate limits, concurrent call caps, 20-minute call cap, size limits | `src/voice/`, `docs/operations/observability.md` |

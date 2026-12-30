@@ -124,7 +124,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Content governance: versioning, no live edits | Built | Content lock |
 | Content governance: staging to production promotion, rollback | Partial | Draft (unlocked) and published versions; `DEFAULT_SCENARIO_VERSION` can point back to an older published version. No staging environment or promotion command beyond `publish` |
 | Security: webhook signatures | Built | |
-| Security: encrypted transcript storage | Gap | Transcripts are plain text in SQLite. **G9** |
+| Security: encrypted transcript storage | Built | AES-256-GCM on transcript text and summaries, bound to tenant and session, key rotation (G9) |
 | Security: PII redaction before persistence | Built | |
 | Security: secrets in a vault | Different | Environment variables, never in code or logs. A vault depends on the hosting platform |
 | Rate limiting: per-trainee concurrent calls | Built | 1 per caller |
@@ -167,7 +167,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | G6 | Scenario assignment to cohorts with deadlines, completion tracking, DTMF scenario menu | Large | Approval; depends on G7 |
 | G7 | Three more fictional scenarios with personas (hostile customer, supplier crisis, incident command) and a legal character | Large (content) | Approval of the fictional content |
 | G8 | Distinct voice per character | Medium | Voice choices, after checking Twilio's voice list; needs new content versions, because published personas are locked |
-| G9 | Encryption of transcripts at rest | Medium | Key management approach (env key now, vault later) |
+| G9 | Encryption of transcripts at rest | Medium | DONE 2026-12-30 (env key, decision 0009) |
 | G10 | Per-tenant settings: retention, scenarios, phone number to tenant mapping | Large | Approval; changes tenancy design |
 | G11 | Scenario authoring UI | Large | Approval |
 | G12 | PostgreSQL store | Large | Only if SQLite is not acceptable |

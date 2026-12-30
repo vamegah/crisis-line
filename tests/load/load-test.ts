@@ -18,6 +18,7 @@ import { loadPersonaDirectory } from '../../src/characters/persona.js';
 import { loadConfig } from '../../src/config/env.js';
 import { Metrics } from '../../src/observability/metrics.js';
 import { createLogger } from '../../src/observability/logger.js';
+import { generateKey } from '../../src/privacy/encryption.js';
 import { loadScenarioDirectory } from '../../src/scenarios/registry.js';
 import { loadRubricDirectory } from '../../src/scoring/rubric.js';
 import { SqliteStore } from '../../src/store/sqlite.js';
@@ -60,6 +61,7 @@ async function main(): Promise<void> {
     RATE_LIMIT_PER_MINUTE: '10000',
     MAX_CONCURRENT_CALLS_PER_TENANT: String(CALLS),
     TRAINEE_KEY_SECRET: 'load-test-trainee-secret-not-real-000000000',
+    TRANSCRIPT_ENCRYPTION_KEY: generateKey(),
   });
   const built = await buildApp({
     config,

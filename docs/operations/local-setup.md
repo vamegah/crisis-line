@@ -21,7 +21,7 @@ Default tests use fakes. They make no calls to Twilio or any model provider.
 
 ## Configure
 
-Copy `.env.example` to `.env` and fill in `PUBLIC_BASE_URL` and `TWILIO_AUTH_TOKEN`. `.env` is git-ignored. Never commit it.
+Copy `.env.example` to `.env` and fill in `PUBLIC_BASE_URL`, `TWILIO_AUTH_TOKEN` and `TRANSCRIPT_ENCRYPTION_KEY` (after `npm.cmd run build`, generate one with `npm.cmd run admin -- generate-key`). `.env` is git-ignored. Never commit it. Keep a safe copy of the encryption key: without it, stored transcripts cannot be read.
 
 ## Run
 

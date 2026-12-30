@@ -522,7 +522,11 @@ describe('consent, transcripts and trainees over a call (P5.1, P5.4, P5.5, AC2.5
     h.model.reply({ speech: 'Talk.' });
     await say(ws, 'My name is Jordan, reach me at jordan@example.test or 206 555 0142.');
     const id = session?.id ?? '';
-    const turns = await h.repo.listTranscript(TENANT, id);
+    // At rest the text is encrypted (G9); the app's store decrypts it.
+    const raw = await h.repo.listTranscript(TENANT, id);
+    expect(raw.every((t) => t.text.startsWith('enc:v1:k1:'))).toBe(true);
+    expect(JSON.stringify(raw)).not.toContain('reach me at');
+    const turns = await h.built.store.listTranscript(TENANT, id);
     expect(turns.map((t) => [t.turnId, t.speaker])).toEqual([
       ['T1', 'trainee'],
       ['N2', 'npc'],
