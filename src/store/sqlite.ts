@@ -14,6 +14,8 @@ import {
   type TenantRecord,
   type TenantSettings,
   type PhoneNumberRecord,
+  type DraftRecord,
+  type DraftUpdateResult,
   type CohortRecord,
   type TokenRecord,
   type UserRecord,
@@ -267,6 +269,27 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX sessions_by_call_sid ON sessions (call_sid);
     `,
   },
+  {
+    // G11: scenario drafts edited in the dashboard; never loaded by calls.
+    version: 7,
+    sql: `
+      CREATE TABLE scenario_drafts (
+        tenant_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        scenario_id TEXT NOT NULL,
+        scenario_version TEXT NOT NULL,
+        content TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        updated_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        exported_at TEXT,
+        PRIMARY KEY (tenant_id, id)
+      );
+    `,
+  },
 ];
 
 type Row = Record<string, unknown>;
@@ -345,6 +368,22 @@ function toScore(r: Row): ScoreRecord {
     supersedes: optStr(r, 'supersedes'),
     correlationId: str(r, 'correlation_id'),
     calculatedAt: str(r, 'calculated_at'),
+  };
+}
+
+function toDraft(r: Row): DraftRecord {
+  return {
+    id: str(r, 'id'),
+    scenarioId: str(r, 'scenario_id'),
+    scenarioVersion: str(r, 'scenario_version'),
+    content: str(r, 'content'),
+    revision: num(r, 'revision'),
+    status: str(r, 'status') as DraftRecord['status'],
+    createdBy: str(r, 'created_by'),
+    updatedBy: str(r, 'updated_by'),
+    createdAt: str(r, 'created_at'),
+    updatedAt: str(r, 'updated_at'),
+    exportedAt: optStr(r, 'exported_at'),
   };
 }
 
@@ -625,6 +664,62 @@ export class SqliteStore implements Store {
   findTenantForCall(callSid: string): Promise<string | undefined> {
     const row = this.db.prepare('SELECT tenant_id FROM sessions WHERE call_sid = ? LIMIT 1').get(callSid);
     return Promise.resolve(row ? str(row, 'tenant_id') : undefined);
+  }
+
+  createDraft(ctx: TenantContext, d: DraftRecord): Promise<void> {
+    try {
+      this.db
+        .prepare(
+          `INSERT INTO scenario_drafts (tenant_id, id, scenario_id, scenario_version, content, revision, status, created_by, updated_by,
+             created_at, updated_at, exported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(ctx.tenantId, d.id, d.scenarioId, d.scenarioVersion, d.content, d.revision, d.status, d.createdBy, d.updatedBy, d.createdAt, d.updatedAt, d.exportedAt ?? null);
+      return Promise.resolve();
+    } catch (err) {
+      if (err instanceof Error && /UNIQUE|PRIMARY KEY/i.test(err.message)) return Promise.reject(new Error('duplicate draft id'));
+      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+    }
+  }
+
+  getDraft(ctx: TenantContext, id: string): Promise<DraftRecord | undefined> {
+    const row = this.db.prepare('SELECT * FROM scenario_drafts WHERE tenant_id = ? AND id = ?').get(ctx.tenantId, id);
+    return Promise.resolve(row ? toDraft(row) : undefined);
+  }
+
+  listDrafts(ctx: TenantContext): Promise<DraftRecord[]> {
+    const rows = this.db.prepare('SELECT * FROM scenario_drafts WHERE tenant_id = ? ORDER BY updated_at DESC, id DESC').all(ctx.tenantId);
+    return Promise.resolve(rows.map(toDraft));
+  }
+
+  updateDraft(
+    ctx: TenantContext,
+    id: string,
+    expectedRevision: number,
+    p: { scenarioId: string; scenarioVersion: string; content: string; updatedBy: string; updatedAt: string },
+  ): Promise<DraftUpdateResult> {
+    return Promise.resolve(
+      this.tx((): DraftUpdateResult => {
+        const r = this.db
+          .prepare(
+            `UPDATE scenario_drafts SET scenario_id = ?, scenario_version = ?, content = ?, updated_by = ?, updated_at = ?, revision = revision + 1
+             WHERE tenant_id = ? AND id = ? AND revision = ?`,
+          )
+          .run(p.scenarioId, p.scenarioVersion, p.content, p.updatedBy, p.updatedAt, ctx.tenantId, id, expectedRevision);
+        const row = this.db.prepare('SELECT * FROM scenario_drafts WHERE tenant_id = ? AND id = ?').get(ctx.tenantId, id);
+        if (!row) return { ok: false, reason: 'not_found' };
+        return Number(r.changes) === 1 ? { ok: true, draft: toDraft(row) } : { ok: false, reason: 'conflict' };
+      }),
+    );
+  }
+
+  markDraftExported(ctx: TenantContext, id: string, at: string): Promise<boolean> {
+    const r = this.db.prepare("UPDATE scenario_drafts SET status = 'exported', exported_at = ? WHERE tenant_id = ? AND id = ?").run(at, ctx.tenantId, id);
+    return Promise.resolve(Number(r.changes) === 1);
+  }
+
+  deleteDraft(ctx: TenantContext, id: string): Promise<boolean> {
+    const r = this.db.prepare('DELETE FROM scenario_drafts WHERE tenant_id = ? AND id = ?').run(ctx.tenantId, id);
+    return Promise.resolve(Number(r.changes) === 1);
   }
 
   appendEvent(ctx: TenantContext, e: Omit<LifecycleEvent, 'seq' | 'tenantId'>): Promise<LifecycleEvent> {

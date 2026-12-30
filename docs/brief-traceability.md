@@ -37,7 +37,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Program Admin: content versioning | Built | `content.lock.json`, sessions pinned to scenario version |
 | Program Admin: SCORM/xAPI export | Deferred (EXT) | Decision 0001 (Q3) |
 | Program Admin: data retention | Built | Per-tenant retention days with environment defaults, set with the CLI (G10, decision 0011) |
-| Scenario Author: create NPCs without code | Partial | JSON files plus `POST /api/scenarios/validate`; no editing UI. **G11** |
+| Scenario Author: create NPCs without code | Built | Dashboard drafts: persona form, scenario and rubric JSON, checked on every save; CLI export, then publish and commit (G11, decision 0012). Scenario branching is still edited as JSON |
 
 ## 4.1 Multi-persona NPC engine
 
@@ -110,7 +110,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Multi-tenancy: tenant-specific scenarios and API keys; row-level security | Partial | Built (G10, decision 0011): dialed number maps to a tenant; per-tenant scenario menu that also limits assignments; per-tenant settings. Not built: per-tenant API keys (dashboard tokens are per user and tenant), database RLS (SQLite; isolation in application queries), separate Twilio accounts |
 | RBAC: Trainee call and own scores | Built | |
 | RBAC: Trainer assign and view cohort | Built | View and assign, own cohorts only (G6) |
-| RBAC: Scenario Author create and edit NPCs | Partial | List, read, validate; edits through files and git. **G11** |
+| RBAC: Scenario Author create and edit NPCs | Built | Drafts API (`drafts.read`, `drafts.write`) for Scenario Authors and Tenant Admins, per tenant (G11) |
 | RBAC: Tenant Admin config, SSO, retention | Partial | Deletion, audit and read-only tenant settings (`GET /api/tenant`) via API; settings and retention set with the CLI (G10); SSO EXT |
 | SSO (SAML/OIDC) | Deferred (EXT) | |
 | Phone access by trainee PIN or employee id | Built | Optional 8-digit PIN (4-digit code plus scrypt-hashed 4-digit PIN), off by default, ahead of the caller-number key (G13, decision 0010). Unverified until a live call |
@@ -169,7 +169,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | G8 | Distinct voice per character | Medium | DONE 2026-12-30 (scenario 1.1.0, decision 0009) |
 | G9 | Encryption of transcripts at rest | Medium | DONE 2026-12-30 (env key, decision 0009) |
 | G10 | Per-tenant settings: retention, scenarios, phone number to tenant mapping | Large | DONE 2026-12-30 (decision 0011) |
-| G11 | Scenario authoring UI | Large | Approval |
+| G11 | Scenario authoring UI | Large | DONE 2026-12-30 (decision 0012) |
 | G12 | PostgreSQL store | Large | Only if SQLite is not acceptable |
 | G13 | Trainee PIN phone access | Medium | DONE 2026-12-30 (decision 0010) |
 

@@ -390,6 +390,41 @@ export interface TenantRepository {
   findTenantForCall(callSid: string): Promise<string | undefined>;
 }
 
+/** G11 scenario draft (decision 0012). `content` is the JSON of the draft bundle. */
+export interface DraftRecord {
+  readonly id: string;
+  /** From the scenario part when it parsed, else what the author typed (may be empty). */
+  readonly scenarioId: string;
+  readonly scenarioVersion: string;
+  readonly content: string;
+  /** Starts at 1; every save adds 1. Saves must name the revision they were based on. */
+  readonly revision: number;
+  readonly status: 'draft' | 'exported';
+  readonly createdBy: string;
+  readonly updatedBy: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly exportedAt: string | undefined;
+}
+
+export type DraftUpdateResult = { ok: true; draft: DraftRecord } | { ok: false; reason: 'not_found' | 'conflict' };
+
+export interface DraftRepository {
+  createDraft(ctx: TenantContext, draft: DraftRecord): Promise<void>;
+  getDraft(ctx: TenantContext, id: string): Promise<DraftRecord | undefined>;
+  /** Newest change first. */
+  listDrafts(ctx: TenantContext): Promise<DraftRecord[]>;
+  /** Saves only if the stored revision equals `expectedRevision`; the revision then goes up by 1. */
+  updateDraft(
+    ctx: TenantContext,
+    id: string,
+    expectedRevision: number,
+    patch: { scenarioId: string; scenarioVersion: string; content: string; updatedBy: string; updatedAt: string },
+  ): Promise<DraftUpdateResult>;
+  markDraftExported(ctx: TenantContext, id: string, at: string): Promise<boolean>;
+  deleteDraft(ctx: TenantContext, id: string): Promise<boolean>;
+}
+
 export interface SessionListing {
   /** All sessions of the tenant, newest first. */
   listSessions(ctx: TenantContext): Promise<SessionRecord[]>;
@@ -403,4 +438,5 @@ export type Store = SessionRepository &
   AccessRepository &
   PinRepository &
   AssignmentRepository &
-  TenantRepository;
+  TenantRepository &
+  DraftRepository;

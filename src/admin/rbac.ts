@@ -23,13 +23,18 @@ export type Permission =
   /** G6. Trainees see their own progress only. */
   | 'assignments.read'
   /** G10. Own tenant's settings and numbers, read-only. */
-  | 'tenant.read';
+  | 'tenant.read'
+  /** G11. Scenario drafts of the tenant. */
+  | 'drafts.read'
+  | 'drafts.write';
 
 export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   trainee: ['sessions.read', 'reports.trainee', 'assignments.read'],
   trainer: ['sessions.read', 'scores.rescore', 'reports.trainee', 'reports.cohort', 'scenarios.list', 'assignments.create', 'assignments.read'],
-  scenario_author: ['scenarios.list', 'scenarios.read', 'scenarios.validate'],
+  scenario_author: ['scenarios.list', 'scenarios.read', 'scenarios.validate', 'drafts.read', 'drafts.write'],
   tenant_admin: [
+    'drafts.read',
+    'drafts.write',
     'tenant.read',
     'assignments.create',
     'assignments.read',

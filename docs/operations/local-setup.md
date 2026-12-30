@@ -75,6 +75,17 @@ npm.cmd run admin -- create-user --tenant acme-training --role tenant_admin --la
 - `--auto-enroll-cohort` must be a cohort of that tenant. `AUTO_ENROLL_COHORT_ID` in `.env` applies to the default tenant only.
 - Point each mapped Twilio number's Voice URL at the same `PUBLIC_BASE_URL/voice`; the server picks the tenant from the dialed number.
 
+## Shipping a dashboard draft (G11, decision 0012)
+
+```
+npm.cmd run admin -- export-draft --draft <draftId>          # add --tenant <id> for other tenants
+npm.cmd run admin -- publish --scenario <id>@<version>
+npm.cmd run admin -- publish --rubric <rubricId>@<version>   # only if the draft has a rubric
+git add scenarios characters rubrics content.lock.json
+```
+
+`export-draft` refuses a draft with problems and never overwrites an existing file. Review the written files before committing; the commit is the approval step for new content. Restart the server to load them, and add the new version to `SCENARIO_MENU` or a tenant menu to offer it on the phone.
+
 ## Scenario menu and PINs (G6, G13; decision 0010)
 
 - Phone menu: set `SCENARIO_MENU` to published `id@version` entries in key order, for example all four scenarios (see `.env.example`). Startup fails if an entry is not published. Empty means the default scenario, with no menu.

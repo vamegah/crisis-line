@@ -37,7 +37,7 @@ export interface ValidTurn {
 export type ValidationResult = ValidTurn | { ok: false; reason: RejectReason; detail?: string };
 
 /** Spoken output must not point callers at real-world contacts or claim the fiction is real. */
-const POLICY_PATTERNS: readonly RegExp[] = [
+export const POLICY_PATTERNS: readonly RegExp[] = [
   /https?:\/\//i,
   /\bwww\./i,
   /\+?\d[\d\s().-]{6,}\d/, // phone-number-like digit runs

@@ -26,6 +26,7 @@ Every page and API response carries the label SIMULATION. The data is from train
 | Create a scenario assignment (G6) | no | own cohorts | no | any cohort |
 | List assignments with completion (G6) | own progress | own cohorts | no | all |
 | Read own tenant settings and numbers (G10) | no | no | no | yes |
+| Create, edit, check and delete scenario drafts (G11) | no | no | yes | yes |
 
 The role check runs before each handler (403 when denied). Session data is then filtered by trainee: a session outside the caller's scope returns 404, the same as one that does not exist. Calls not linked to a trainee are visible to Tenant Admins only.
 
@@ -80,9 +81,22 @@ Scenario, persona and rubric files stay in git. `content.lock.json` holds a hash
 | `GET /api/audit` | audit.read |
 | `POST /api/assignments` | assignments.create; body `{ cohortId, scenario: "id@version", dueAt }` |
 | `GET /api/tenant` | tenant.read (Tenant Admin): own tenant's configured and effective settings and mapped numbers (G10) |
+| `GET /api/drafts` | drafts.read: the tenant's drafts, newest first (G11) |
+| `POST /api/drafts` | drafts.write; body `{ template: "blank" }` or `{ from: "id@version", version: "x.y.z" }` |
+| `GET /api/drafts/:id` | drafts.read: content plus problems and warnings |
+| `PUT /api/drafts/:id` | drafts.write; body `{ revision, content: { scenario, personas, rubric? } }`, up to 256 KB; 409 if the revision is stale |
+| `DELETE /api/drafts/:id` | drafts.write |
 | `GET /api/assignments` | assignments.read |
 
 Responses are `no-store`.
+
+## Scenario drafts (G11, decision 0012)
+
+- The Drafts view lists the tenant's drafts. Start from the starter template, or copy a published version under a new version number.
+- A draft has three parts: personas (a form, one per character), the scenario (JSON) and an optional rubric (JSON). "Check and save" runs the same checks as server startup and lists problems by path, for example `personas[0] (renee-holloway): fallbackLines: ...`. Drafts with problems are saved anyway.
+- Warnings flag web addresses and phone-number-like text. They do not block, but scenario content must stay fictional.
+- If someone else saved the draft after you opened it, your save is refused; reload and apply your changes again.
+- Drafts never reach calls. To ship one, an administrator runs `npm run admin -- export-draft --draft <draftId>`, then `publish` for the scenario (and rubric), reviews the files and commits them with `content.lock.json` (see `docs/operations/local-setup.md`).
 
 ## Assignments (G6, decision 0010)
 
