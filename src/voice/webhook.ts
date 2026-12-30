@@ -4,7 +4,9 @@ import type { SignatureValidator } from '../adapters/twilio/signature.js';
 import type { HandoffController } from '../handoffs/controller.js';
 import type { SessionService } from '../simulation/session-service.js';
 import type { SessionRecord, TenantContext } from '../store/types.js';
-import { OPENING_GREETING } from '../safety/notices.js';
+import type { Metrics } from '../observability/metrics.js';
+import { BUSY_MESSAGE, OPENING_GREETING } from '../safety/notices.js';
+import type { CallLimiter } from './call-limits.js';
 import { buildConversationRelayTwiml, buildHangupTwiml, buildUnavailableTwiml } from './twiml.js';
 import type { FixedWindowRateLimiter } from './rate-limit.js';
 
@@ -44,6 +46,10 @@ export interface VoiceWebhookDeps {
   openingVoice: (session: SessionRecord) => VoiceSettings;
   /** Pseudonymous trainee id for a caller number, or undefined when not linkable. */
   traineeFor: (from: string | undefined) => Promise<string | undefined>;
+  limiter: CallLimiter;
+  /** Key used to count a caller's concurrent calls. Never the raw number. */
+  callerKeyFor: (from: string | undefined) => string | undefined;
+  metrics?: Metrics;
 }
 
 /**
@@ -92,14 +98,30 @@ export function registerVoiceWebhook(app: FastifyInstance, deps: VoiceWebhookDep
   app.post(VOICE_WEBHOOK_PATH, async (req, reply) => {
     const verified = await verifiedParams(deps, req, reply);
     if (!verified) return reply;
+    const fromParam = verified.params.From;
+    const from = typeof fromParam === 'string' ? fromParam : undefined;
+    let reservation: symbol | undefined;
     try {
-      const from = verified.params.From;
+      // A repeated webhook for a known call is answered again without taking a new slot.
+      const existing = await deps.sessions.findByCallSid(deps.tenant, verified.callSid);
+      if (!existing) {
+        // Reserved synchronously, before any further await, so parallel webhooks cannot overshoot.
+        const r = deps.limiter.reserve(deps.tenant.tenantId, deps.callerKeyFor(from));
+        if (!r.ok) {
+          req.log.warn({ reason: r.reason }, 'voice webhook rejected: concurrent call limit');
+          deps.metrics?.increment(r.reason === 'caller_busy' ? 'calls_rejected_caller_busy' : 'calls_rejected_tenant_busy');
+          return await reply.code(200).type('text/xml').send(buildHangupTwiml(BUSY_MESSAGE));
+        }
+        reservation = r.token;
+      }
       // The caller number is used only to derive a pseudonymous key; it is never stored or logged.
-      const traineeId = await deps.traineeFor(typeof from === 'string' ? from : undefined);
+      const traineeId = await deps.traineeFor(from);
       const session = await deps.sessions.registerCall(deps.tenant, verified.callSid, traineeId === undefined ? {} : { traineeId });
-      req.log.info({ correlationId: session.correlationId, sessionId: session.id }, 'voice webhook accepted');
+      if (reservation !== undefined) deps.limiter.bind(reservation, session.id);
+      req.log.info({ sessionCorrelationId: session.correlationId, sessionId: session.id }, 'voice webhook accepted');
       return await reply.type('text/xml').send(relayTwiml(session, OPENING_GREETING, deps.openingVoice(session)));
     } catch (err) {
+      if (reservation !== undefined) deps.limiter.cancel(reservation);
       req.log.error({ err }, 'voice webhook failed to register session');
       return reply.code(200).type('text/xml').send(buildUnavailableTwiml());
     }
@@ -119,7 +141,10 @@ export function registerVoiceWebhook(app: FastifyInstance, deps: VoiceWebhookDep
         sessionStatus: str('SessionStatus'),
         handoffData: str('HandoffData'),
       });
-      req.log.info({ kind: result.kind, sessionStatus: str('SessionStatus') }, 'connect action handled');
+      req.log.info(
+        { kind: result.kind, sessionStatus: str('SessionStatus'), sessionCorrelationId: result.kind === 'connect' ? result.session.correlationId : undefined },
+        'connect action handled',
+      );
       if (result.kind === 'connect') {
         return await reply.type('text/xml').send(relayTwiml(result.session, result.greeting, result.persona.voice));
       }

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { pino, type Logger, type DestinationStream } from 'pino';
 
 /**
@@ -44,14 +45,21 @@ export function createLogger(options: {
   level: string;
   secrets: readonly string[];
   dest?: { write(line: string): unknown };
+  /** Correlation ID for lines that have no request or session context (startup, shutdown). */
+  processCorrelationId?: string;
 }): Logger {
   const dest = options.dest ?? process.stdout;
+  const processId = options.processCorrelationId ?? `proc-${randomUUID()}`;
   return pino(
     {
       level: options.level,
       base: { service: 'crisisline' },
       redact: { paths: REDACT_PATHS, censor: '[REDACTED]' },
       timestamp: pino.stdTimeFunctions.isoTime,
+      // Every line carries a correlation ID (AC10.1). Request, connection, session and job
+      // loggers bind their own; anything else gets the process ID.
+      mixin: (obj: object, _level: number, logger: Logger) =>
+        'correlationId' in obj || 'correlationId' in logger.bindings() ? {} : { correlationId: processId },
     },
     redactingDestination(options.secrets, dest),
   );

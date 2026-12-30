@@ -131,10 +131,11 @@ export class SessionService {
       await this.transition(ctx, session, 'DISCONNECTED', opts.reason);
     }
     this.cancelGrace(sessionId);
+    const correlationId = session.correlationId;
     const handle = this.deps.timers.setTimeout(() => {
       this.graceTimers.delete(sessionId);
       void this.endIfStillDisconnected(ctx, sessionId).catch((err: unknown) => {
-        this.deps.logger.error({ err, sessionId }, 'failed to end session after reconnect grace');
+        this.deps.logger.error({ err, correlationId, sessionId }, 'failed to end session after reconnect grace');
       });
     }, this.deps.reconnectGraceMs);
     this.graceTimers.set(sessionId, handle);

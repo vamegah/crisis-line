@@ -164,6 +164,7 @@ describe('role-based access (P7.1, P7.6, AC9.4)', () => {
     { method: 'POST', url: () => '/api/scenarios/validate', permission: 'scenarios.validate', body: { not: 'a scenario' } },
     { method: 'DELETE', url: () => '/api/trainees/t3', permission: 'trainees.delete' },
     { method: 'GET', url: () => '/api/audit', permission: 'audit.read' },
+    { method: 'GET', url: () => '/api/metrics', permission: 'metrics.read' },
   ];
   const tokenFor = (w: World, role: Role) =>
     ({ tenant_admin: w.tokens.admin, trainer: w.tokens.trainer, trainee: w.tokens.trainee, scenario_author: w.tokens.author })[role];

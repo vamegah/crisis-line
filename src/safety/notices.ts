@@ -25,6 +25,13 @@ export const CONSENT_REPEAT_MESSAGE =
 export const CONSENT_NO_ANSWER_MESSAGE =
   'I will take that as a no. Nothing will be saved and there will be no scorecard. The simulation starts now. Go ahead.';
 
+/** Spoken when a call reaches the maximum call duration. Out of character. */
+export const MAX_DURATION_MESSAGE =
+  'This training call has reached its time limit, so the simulation ends now. Thank you for practicing with CrisisLine. Goodbye.';
+
+/** Spoken, then the call hangs up, when the concurrent call limit is reached. */
+export const BUSY_MESSAGE = 'Sorry, the CrisisLine training simulator is busy right now. Please try again in a few minutes. Goodbye.';
+
 /** Welcome greeting for a new call: the training notice, then the consent question. */
 export const OPENING_GREETING = `${TRAINING_NOTICE} ${CONSENT_QUESTION}`;
 

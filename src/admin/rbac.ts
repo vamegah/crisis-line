@@ -16,7 +16,8 @@ export type Permission =
   | 'scenarios.read'
   | 'scenarios.validate'
   | 'trainees.delete'
-  | 'audit.read';
+  | 'audit.read'
+  | 'metrics.read';
 
 export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   trainee: ['sessions.read', 'reports.trainee'],
@@ -32,6 +33,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     'scenarios.validate',
     'trainees.delete',
     'audit.read',
+    'metrics.read',
   ],
 };
 

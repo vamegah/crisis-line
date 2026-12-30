@@ -65,7 +65,7 @@ export class DialogueService {
     const persona = this.personaFor(session, state);
     const memory = this.deps.memory;
     const log = this.deps.logger.child({ correlationId: session.correlationId, sessionId: session.id });
-    await this.hydrate(ctx, session.id, state.npcTurns);
+    await this.hydrate(ctx, session, state.npcTurns);
     const previous = memory.lastNpcLine(session.id);
 
     const kind = classifyUtterance(utterance);
@@ -89,7 +89,7 @@ export class DialogueService {
     let summary: string | undefined;
     if (memory.dropped(session.id) > 0) {
       summary = buildSessionSummary(def, state);
-      await this.deps.transcripts.saveSummary(ctx, session.id, summary);
+      await this.deps.transcripts.saveSummary(ctx, session, summary);
     }
     const input = buildDialogueInput(def, persona, state, memory.history(session.id), utterance, summary);
     let raw: string | undefined;
@@ -151,9 +151,9 @@ export class DialogueService {
    * the consented transcript of this session only (P5.2, AC7.6). Without consent there is no
    * transcript and the character continues without earlier lines.
    */
-  private async hydrate(ctx: TenantContext, sessionId: string, npcTurns: number): Promise<void> {
-    if (npcTurns === 0 || this.deps.memory.has(sessionId)) return;
-    this.deps.memory.load(sessionId, await this.deps.transcripts.history(ctx, sessionId));
+  private async hydrate(ctx: TenantContext, session: SessionRecord, npcTurns: number): Promise<void> {
+    if (npcTurns === 0 || this.deps.memory.has(session.id)) return;
+    this.deps.memory.load(session.id, await this.deps.transcripts.history(ctx, session));
   }
 
   /** Applies the trainee turn, accepted disclosures and transitions, then the NPC turn. */
@@ -180,7 +180,7 @@ export class DialogueService {
     this.deps.memory.append(session.id, { speaker: 'trainee', text: utterance });
     this.deps.memory.append(session.id, { speaker: 'npc', text: speech, characterId: speaker });
     // Turn ids match the engine's turn_counted records, so scoring can cite them (R8.3).
-    await this.deps.transcripts.record(ctx, session.id, [
+    await this.deps.transcripts.record(ctx, session, [
       { turnId: `T${String(first.state.lastSeq)}`, speaker: 'trainee', text: utterance },
       { turnId: `N${String(npc.state.lastSeq)}`, speaker: 'npc', characterId: speaker, text: speech },
     ]);
