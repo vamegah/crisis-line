@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { addToCohort, createUser, type AdminContext } from '../../src/admin/commands.js';
 import { loadConfig } from '../../src/config/env.js';
-import { sequentialIds, TEST_AUTH_TOKEN, TEST_BASE_URL, testCallSid } from '../helpers.js';
+import { sequentialIds, TEST_AUTH_TOKEN, TEST_BASE_URL, TEST_ENCRYPTION_KEY, testCallSid } from '../helpers.js';
 import { postSigned, startHarness, TENANT, voiceBody, type Harness } from './harness.js';
 
 /** Decision 0008: optional automatic cohort enrollment for judging. */
@@ -61,7 +61,14 @@ describe('automatic cohort enrollment (decision 0008)', () => {
   });
 
   it('requires the trainee key secret', () => {
-    expect(() => loadConfig({ PUBLIC_BASE_URL: TEST_BASE_URL, TWILIO_AUTH_TOKEN: TEST_AUTH_TOKEN, AUTO_ENROLL_COHORT_ID: 'cohort-judges' })).toThrow(
+    expect(() =>
+      loadConfig({
+        PUBLIC_BASE_URL: TEST_BASE_URL,
+        TWILIO_AUTH_TOKEN: TEST_AUTH_TOKEN,
+        TRANSCRIPT_ENCRYPTION_KEY: TEST_ENCRYPTION_KEY,
+        AUTO_ENROLL_COHORT_ID: 'cohort-judges',
+      }),
+    ).toThrow(
       /AUTO_ENROLL_COHORT_ID requires TRAINEE_KEY_SECRET/,
     );
   });

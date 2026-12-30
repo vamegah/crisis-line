@@ -29,6 +29,16 @@ After the training notice, the welcome greeting asks:
 
 Caller speech is never written to logs. The caller number is used once per call to compute the caller key and is never stored or logged.
 
+## Encryption at rest (G9)
+
+Transcript text and session summaries are encrypted with AES-256-GCM before they reach the database (`src/privacy/encryption.ts`, applied inside `buildApp`).
+
+- Key: `TRANSCRIPT_ENCRYPTION_KEY`, base64 of 32 random bytes (`npm run admin -- generate-key`). Required at startup and never logged.
+- Each value is stored as `enc:v1:<keyId>:<iv>:<tag>:<ciphertext>`. The associated data is `tenant|session|field`, so a value moved to another session or tenant fails to decrypt.
+- Rotation: set a new `TRANSCRIPT_ENCRYPTION_KEY` and `TRANSCRIPT_ENCRYPTION_KEY_ID`, and list the old key in `TRANSCRIPT_ENCRYPTION_PREVIOUS_KEYS` (`id:base64`) until the data it encrypted has been purged (30 days by default).
+- Not encrypted: session records, scenario events, consents, scores and the audit log. None of them hold speech.
+- Limit: the key sits in the server's environment. Anyone with both the database and the environment can read the transcripts. A key vault depends on the hosting platform.
+
 ## Retention purge (AC7.4)
 
 `RetentionService.purge` deletes transcript turns and summaries older than the transcript period, and audit entries older than the audit period, for one tenant. It then writes a `retention.purge` audit entry with counts. The server runs it at startup and every `PURGE_INTERVAL_MS` (0 disables it).

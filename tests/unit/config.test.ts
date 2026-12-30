@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigError, loadConfig, secretValues } from '../../src/config/env.js';
-import { TEST_AUTH_TOKEN, TEST_BASE_URL } from '../helpers.js';
+import { TEST_AUTH_TOKEN, TEST_BASE_URL, TEST_ENCRYPTION_KEY } from '../helpers.js';
 
-const base = { PUBLIC_BASE_URL: TEST_BASE_URL, TWILIO_AUTH_TOKEN: TEST_AUTH_TOKEN };
+const base = { PUBLIC_BASE_URL: TEST_BASE_URL, TWILIO_AUTH_TOKEN: TEST_AUTH_TOKEN, TRANSCRIPT_ENCRYPTION_KEY: TEST_ENCRYPTION_KEY };
 
 function issuesOf(env: Record<string, string | undefined>): string[] {
   try {
@@ -95,6 +95,20 @@ describe('privacy and retention settings (P5.6, P5.7)', () => {
     expect(issues.some((i) => i.startsWith('TRANSCRIPT_RETENTION_DAYS'))).toBe(true);
     expect(issues.some((i) => i.startsWith('AUDIT_RETENTION_DAYS'))).toBe(true);
     expect(issues.join(' ')).not.toContain('short-secret');
+  });
+
+  it('requires a valid transcript encryption key and never echoes it (G9)', () => {
+    const noKey = { PUBLIC_BASE_URL: TEST_BASE_URL, TWILIO_AUTH_TOKEN: TEST_AUTH_TOKEN };
+    expect(issuesOf(noKey).some((i) => i.startsWith('TRANSCRIPT_ENCRYPTION_KEY'))).toBe(true);
+    const short = Buffer.from('too-short').toString('base64');
+    const issues = issuesOf({ ...base, TRANSCRIPT_ENCRYPTION_KEY: short });
+    expect(issues.join(' ')).toMatch(/exactly 32 bytes/);
+    expect(issues.join(' ')).not.toContain(short);
+    expect(issuesOf({ ...base, TRANSCRIPT_ENCRYPTION_PREVIOUS_KEYS: 'nocolon' }).join(' ')).toMatch(/id:base64/);
+    const c = loadConfig({ ...base, TRANSCRIPT_ENCRYPTION_KEY_ID: 'k2', TRANSCRIPT_ENCRYPTION_PREVIOUS_KEYS: `k1:${TEST_ENCRYPTION_KEY}` });
+    expect(c.encryption.active.id).toBe('k2');
+    expect(c.encryption.previous.map((k) => k.id)).toEqual(['k1']);
+    expect(secretValues(c)).toContain(TEST_ENCRYPTION_KEY);
   });
 
   it('treats the trainee key secret as a log secret', () => {

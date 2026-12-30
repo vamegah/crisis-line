@@ -1,4 +1,14 @@
 import { z } from 'zod';
+import { FieldCipher, type KeySpec } from '../privacy/encryption.js';
+
+function parsePreviousKeys(raw: string | undefined): KeySpec[] {
+  if (raw === undefined) return [];
+  return raw.split(',').map((entry) => {
+    const i = entry.indexOf(':');
+    if (i <= 0) throw new Error('TRANSCRIPT_ENCRYPTION_PREVIOUS_KEYS entries must be id:base64');
+    return { id: entry.slice(0, i).trim(), base64: entry.slice(i + 1).trim() };
+  });
+}
 
 /** Empty strings in .env mean "not set". */
 const optionalString = z
@@ -62,6 +72,11 @@ const EnvSchema = z
     DATABASE_PATH: z.string().min(1).default('./data/crisisline.sqlite'),
     /** HMAC secret for pseudonymous trainee keys. Unset: calls are not linked to a trainee. */
     TRAINEE_KEY_SECRET: optionalString.pipe(z.string().min(32, 'must be at least 32 characters').optional()),
+    /** G9: base64 of 32 random bytes. Required: transcripts and summaries are encrypted at rest. */
+    TRANSCRIPT_ENCRYPTION_KEY: z.string().trim().min(1, 'is required (base64 of 32 bytes; generate with: npm run admin -- generate-key)'),
+    TRANSCRIPT_ENCRYPTION_KEY_ID: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).default('k1'),
+    /** Older keys still needed for reading, as `id:base64,id:base64`. */
+    TRANSCRIPT_ENCRYPTION_PREVIOUS_KEYS: optionalString,
     /** When set, every caller's trainee joins this cohort (decision 0008, judging). Needs TRAINEE_KEY_SECRET. */
     AUTO_ENROLL_COHORT_ID: optionalString.pipe(z.string().regex(/^[A-Za-z0-9._-]{1,120}$/).optional()),
     TRANSCRIPT_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
@@ -73,6 +88,12 @@ const EnvSchema = z
     DEFAULT_SCENARIO_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/).default('1.0.0'),
   })
   .superRefine((env, ctx) => {
+    try {
+      new FieldCipher({ id: env.TRANSCRIPT_ENCRYPTION_KEY_ID, base64: env.TRANSCRIPT_ENCRYPTION_KEY }, parsePreviousKeys(env.TRANSCRIPT_ENCRYPTION_PREVIOUS_KEYS));
+    } catch (err) {
+      // Messages name the key id only, never the key.
+      ctx.addIssue({ code: 'custom', path: ['TRANSCRIPT_ENCRYPTION_KEY'], message: err instanceof Error ? err.message : 'invalid key' });
+    }
     if (env.AUTO_ENROLL_COHORT_ID !== undefined && env.TRAINEE_KEY_SECRET === undefined) {
       ctx.addIssue({
         code: 'custom',
@@ -133,6 +154,7 @@ export interface AppConfig {
   defaultScenario: { id: string; version: string };
   traineeKeySecret: string | undefined;
   autoEnrollCohortId: string | undefined;
+  encryption: { active: KeySpec; previous: KeySpec[] };
   retention: { transcriptDays: number; auditDays: number; scoreDays: number };
   purgeIntervalMs: number;
 }
@@ -190,6 +212,10 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     defaultScenario: { id: e.DEFAULT_SCENARIO_ID, version: e.DEFAULT_SCENARIO_VERSION },
     traineeKeySecret: e.TRAINEE_KEY_SECRET,
     autoEnrollCohortId: e.AUTO_ENROLL_COHORT_ID,
+    encryption: {
+      active: { id: e.TRANSCRIPT_ENCRYPTION_KEY_ID, base64: e.TRANSCRIPT_ENCRYPTION_KEY },
+      previous: parsePreviousKeys(e.TRANSCRIPT_ENCRYPTION_PREVIOUS_KEYS),
+    },
     retention: { transcriptDays: e.TRANSCRIPT_RETENTION_DAYS, auditDays: e.AUDIT_RETENTION_DAYS, scoreDays: e.SCORE_RETENTION_DAYS },
     purgeIntervalMs: e.PURGE_INTERVAL_MS,
   };
@@ -197,5 +223,10 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
 
 /** Values that must never appear in logs. */
 export function secretValues(config: AppConfig): string[] {
-  return [config.twilioAuthToken, config.traineeKeySecret ?? ''].filter((s) => s.length > 0);
+  return [
+    config.twilioAuthToken,
+    config.traineeKeySecret ?? '',
+    config.encryption.active.base64,
+    ...config.encryption.previous.map((k) => k.base64),
+  ].filter((s) => s.length > 0);
 }

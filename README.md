@@ -48,8 +48,9 @@ Tests make no calls to Twilio or any model provider.
 Configure and run:
 
 ```
-cp .env.example .env      # set PUBLIC_BASE_URL and TWILIO_AUTH_TOKEN; never commit .env
+cp .env.example .env      # set PUBLIC_BASE_URL, TWILIO_AUTH_TOKEN, TRANSCRIPT_ENCRYPTION_KEY; never commit .env
 npm run build
+npm run admin -- generate-key   # prints a value for TRANSCRIPT_ENCRYPTION_KEY
 npm start
 ```
 

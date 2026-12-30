@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
+import { generateKey } from '../privacy/encryption.js';
 import { publishRubric, publishScenario, readLock, verifyContentLock, writeLock } from '../scenarios/content-lock.js';
 import { SqliteStore } from '../store/sqlite.js';
 import { addToCohort, createCohort, createUser, linkTrainee, newUserToken, parseRole, revokeToken, type AdminContext } from './commands.js';
@@ -19,6 +20,7 @@ const HELP = `Commands:
   add-to-cohort --cohort <cohortId> (--trainer <userId> | --trainee-user <userId> | --trainee <traineeId>)
   publish --scenario <id@version> | --rubric <id@version>
   verify-content
+  generate-key                    prints a new random TRANSCRIPT_ENCRYPTION_KEY value
 `;
 
 const nonEmpty = (v: string | undefined) => (v === undefined || v === '' ? undefined : v);
@@ -55,6 +57,11 @@ async function main(argv: string[]): Promise<number> {
   const days = Number(values.days);
   if (!Number.isInteger(days) || days < 1 || days > 365) throw new Error('--days must be 1 to 365');
 
+  if (command === 'generate-key') {
+    // Printed once for the operator to put in .env or a secret store; not logged anywhere.
+    process.stdout.write(`${generateKey()}\n`);
+    return 0;
+  }
   if (command === 'publish' || command === 'verify-content') {
     let lock = readLock();
     if (command === 'publish') {
