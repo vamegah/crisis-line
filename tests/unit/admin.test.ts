@@ -203,9 +203,9 @@ describe('published content lock (P7.3, AC9.7)', () => {
   it('the repository lock matches the published files', () => {
     const lock = readLock();
     expect(verifyContentLock(lock)).toEqual([]);
-    expect(Object.keys(lock.scenarios)).toEqual(['harbor-freight-ransomware@1.0.0']);
-    expect(Object.keys(lock.personas).sort()).toEqual(['dale-pruitt.json', 'mara-voss.json']);
-    expect(Object.keys(lock.rubrics)).toEqual(['negotiation-core@1.0.0']);
+    expect(Object.keys(lock.scenarios)).toEqual(['harbor-freight-ransomware@1.0.0', 'harbor-freight-ransomware@1.1.0']);
+    expect(Object.keys(lock.personas).sort()).toEqual(['dale-pruitt.json', 'dale-pruitt@1.1.0.json', 'mara-voss.json', 'mara-voss@1.1.0.json']);
+    expect(Object.keys(lock.rubrics)).toEqual(['negotiation-core@1.0.0', 'negotiation-core@1.1.0']);
   });
 
   it('fails when a published scenario, persona or rubric is edited in place, but not for reformatting', () => {

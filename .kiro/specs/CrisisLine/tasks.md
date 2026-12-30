@@ -149,7 +149,7 @@ Source: `docs/brief-traceability.md` (2026-12-30). Owner approved all of G1 to G
 - [x] **G5** Alert signal for dropped calls and scoring failures. Brief 6, Observability. Size S to M.
 - [ ] **G6** Assign scenarios to cohorts with deadlines and completion tracking; DTMF scenario menu on the call. Brief 3, 4.4. Size L. Dep: G7.
 - [ ] **G7** Three more fictional scenarios with personas and rubric mapping (hostile customer, supplier crisis, internal incident command), including a legal escalation character. Brief 1, 4.1. Size L (content).
-- [ ] **G8** Distinct verified voice per character (new content versions; persona loader supports versioned files). Brief 1, 4.1. Size M.
+- [x] **G8** Distinct verified voice per character (new content versions; persona loader supports versioned files). Brief 1, 4.1. Size M.
 - [x] **G9** Transcript encryption at rest. Brief 6, Security. Size M. Security: High.
 - [ ] **G10** Per-tenant settings: retention, scenarios, number-to-tenant mapping. Brief 6. Size L. Security: High.
 - [ ] **G11** Scenario authoring UI. Brief 3. Size L.

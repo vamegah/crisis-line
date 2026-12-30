@@ -40,7 +40,7 @@ It never gets the previous character's undisclosed secrets. Full flow and limits
 ## Current limits
 
 - The provider is chosen (OpenAI, decision 0003), but the adapter is not built yet: it needs an API key and a check against OpenAI's current docs. Until then the server runs with an offline stand-in that gives fixed holding lines and does not understand the caller. Tests use a scripted fake.
-- Both characters use the default Conversation Relay voice. Separate voices are possible through persona voice settings once voices are checked against Twilio's list.
+- Voices (G8): scenario version 1.1.0 gives Mara `en-US-Neural2-F` and Dale `en-US-Neural2-D` (Google, from Twilio's voice list; `docs/integration-evidence.md`). Version 1.0.0 keeps the default voice. Persona sheets for a new scenario version live in `characters/<id>@<version>.json`, so published sheets are never edited. How the voices sound on a phone line is unverified until a live call.
 - Persona consistency and dialogue quality depend on the real model and cannot be verified until one is connected.
 - Leak phrases are a deterministic backstop and can reject a harmless line (for example "No extension." from Mara). The caller then hears a fallback line.
 - Conversation history is kept in memory only, at most 20 turns, and is lost on restart.

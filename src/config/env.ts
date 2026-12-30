@@ -85,7 +85,8 @@ const EnvSchema = z
     /** 0 disables the scheduled purge. */
     PURGE_INTERVAL_MS: z.coerce.number().int().min(0).max(604_800_000).default(3_600_000),
     DEFAULT_SCENARIO_ID: z.string().min(1).default('harbor-freight-ransomware'),
-    DEFAULT_SCENARIO_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/).default('1.0.0'),
+    /** 1.1.0 adds distinct voices per character (G8). 1.0.0 stays published for older sessions. */
+    DEFAULT_SCENARIO_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/).default('1.1.0'),
   })
   .superRefine((env, ctx) => {
     try {

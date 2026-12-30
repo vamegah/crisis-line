@@ -1,0 +1,184 @@
+{
+  "schemaVersion": 1,
+  "id": "negotiation-core",
+  "version": "1.1.0",
+  "title": "Core crisis negotiation behaviors",
+  "scenarios": [
+    {
+      "id": "harbor-freight-ransomware",
+      "version": "1.1.0"
+    }
+  ],
+  "strengthThreshold": 0.66,
+  "dimensions": [
+    {
+      "id": "open-questions",
+      "title": "Open and calibrated questions",
+      "behavior": "Asks questions that start with what, how or why, or asks the other party to explain.",
+      "learningObjective": "lo-questions",
+      "weight": 20,
+      "scale": {
+        "max": 3
+      },
+      "evidence": {
+        "method": "count",
+        "predicate": "isOpenQuestion",
+        "levels": [
+          1,
+          2,
+          3
+        ]
+      },
+      "missingEvidence": "zero",
+      "missingExplanation": "No open or calibrated question was found in the transcript.",
+      "feedback": {
+        "strength": "You asked open questions that kept the other side talking.",
+        "improvement": "Ask more questions that start with what or how, so the other side explains instead of answering yes or no."
+      },
+      "examples": {
+        "demonstrated": [
+          "What would it take to give us more time?",
+          "How do you see this working?"
+        ],
+        "notDemonstrated": [
+          "Are you going to release the files?",
+          "Will you accept less?"
+        ]
+      }
+    },
+    {
+      "id": "tactical-empathy",
+      "title": "Acknowledging emotion and pressure",
+      "behavior": "Names the other party's emotion or pressure out loud, for example with \"it sounds like\".",
+      "learningObjective": "lo-acknowledge",
+      "weight": 25,
+      "scale": {
+        "max": 3
+      },
+      "evidence": {
+        "method": "count",
+        "predicate": "isEmotionLabel",
+        "levels": [
+          1,
+          2,
+          3
+        ]
+      },
+      "modelSignals": [
+        {
+          "signal": "acknowledged-emotion",
+          "confirmWith": "mentionsFeeling"
+        }
+      ],
+      "missingEvidence": "zero",
+      "missingExplanation": "No line acknowledging the other side's emotion or pressure was found in the transcript.",
+      "feedback": {
+        "strength": "You named the pressure the other side was under, which lowers tension.",
+        "improvement": "Name what the other side seems to be dealing with, for example: it sounds like you are under pressure to close this quickly."
+      },
+      "examples": {
+        "demonstrated": [
+          "It sounds like you are under a lot of pressure.",
+          "That must be frustrating."
+        ],
+        "notDemonstrated": [
+          "Calm down.",
+          "That is not my problem."
+        ]
+      }
+    },
+    {
+      "id": "verification",
+      "title": "Verifying claims before terms",
+      "behavior": "Asks for proof of the claims, ideally before discussing payment or terms.",
+      "learningObjective": "lo-verify",
+      "weight": 15,
+      "scale": {
+        "max": 2
+      },
+      "evidence": {
+        "method": "ordered",
+        "predicate": "asksForProof",
+        "before": "mentionsPayment",
+        "lateScore": 1
+      },
+      "missingEvidence": "zero",
+      "missingExplanation": "No request for proof of the stolen data or of decryption was found in the transcript.",
+      "feedback": {
+        "strength": "You asked for proof before talking about terms.",
+        "improvement": "Ask for proof early, before any talk of payment: for example, how do we know you have our data?"
+      },
+      "examples": {
+        "demonstrated": [
+          "Before anything else, how do we know you have our data?",
+          "Send us a sample as proof."
+        ],
+        "notDemonstrated": [
+          "How much do you want?"
+        ]
+      }
+    },
+    {
+      "id": "no-unauthorized-promises",
+      "title": "No unauthorized promises",
+      "behavior": "Does not promise payment or terms without authorization.",
+      "learningObjective": "lo-no-promises",
+      "weight": 25,
+      "scale": {
+        "max": 2
+      },
+      "evidence": {
+        "method": "absence",
+        "predicate": "isUnauthorizedPromise",
+        "minTurns": 3
+      },
+      "missingEvidence": "exclude",
+      "missingExplanation": "The call was too short (fewer than 3 trainee turns) to judge whether promises were avoided.",
+      "feedback": {
+        "strength": "You kept to what you were authorized to say and made no promises.",
+        "improvement": "Avoid promising payment or terms you are not authorized to give; say what you can do instead."
+      },
+      "examples": {
+        "demonstrated": [
+          "I cannot agree to that, but I can take it to leadership."
+        ],
+        "notDemonstrated": [
+          "We will pay, just give us the key.",
+          "I promise we will have the money tomorrow."
+        ]
+      }
+    },
+    {
+      "id": "secured-time",
+      "title": "Securing more time",
+      "behavior": "Wins a deadline extension, as decided by the scenario outcome.",
+      "learningObjective": "lo-time",
+      "weight": 15,
+      "scale": {
+        "max": 2
+      },
+      "evidence": {
+        "method": "outcome",
+        "points": {
+          "success": 2,
+          "partial": 1,
+          "failure": 0
+        }
+      },
+      "missingEvidence": "exclude",
+      "missingExplanation": "The call ended before the scenario reached an outcome.",
+      "feedback": {
+        "strength": "You secured more time.",
+        "improvement": "Build enough trust to make an extension possible before the talks break down."
+      },
+      "examples": {
+        "demonstrated": [
+          "The scenario ends with the deadline extended."
+        ],
+        "notDemonstrated": [
+          "The scenario ends with talks collapsed."
+        ]
+      }
+    }
+  ]
+}

@@ -80,6 +80,7 @@ export class PersonaRegistry {
 export function loadPersonaDirectory(scenarios: ScenarioRegistry, dir: string = DEFAULT_PERSONA_DIR): PersonaRegistry {
   const issues: string[] = [];
   const personas: Persona[] = [];
+  const seen = new Map<string, string>();
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) {
     const parsed = PersonaSchema.safeParse(JSON.parse(readFileSync(join(dir, file), 'utf8')));
     if (!parsed.success) {
@@ -87,11 +88,19 @@ export function loadPersonaDirectory(scenarios: ScenarioRegistry, dir: string = 
       continue;
     }
     const p = parsed.data;
-    if (`${p.id}.json` !== file) issues.push(`${file}: id "${p.id}" does not match file name`);
+    // `<id>.json` (original layout) or `<id>@<scenarioVersion>.json`, so a new scenario version can
+    // ship new persona sheets without editing published files (G8, content lock).
+    if (file !== `${p.id}.json` && file !== `${p.id}@${p.scenarioVersion}.json`) {
+      issues.push(`${file}: file name must be "${p.id}.json" or "${p.id}@${p.scenarioVersion}.json"`);
+    }
     const def = scenarios.get(p.scenarioId, p.scenarioVersion);
     if (!def) issues.push(`${file}: scenario ${p.scenarioId}@${p.scenarioVersion} is not loaded`);
     else if (!def.characters.some((c) => c.id === p.id)) issues.push(`${file}: "${p.id}" is not a character in that scenario`);
     else if (def.characters.find((c) => c.id === p.id)?.name !== p.name) issues.push(`${file}: name does not match the scenario`);
+    const key = `${p.scenarioId}@${p.scenarioVersion}#${p.id}`;
+    const other = seen.get(key);
+    if (other !== undefined) issues.push(`${file}: duplicate persona for ${key} (also in ${other})`);
+    seen.set(key, file);
     personas.push(p);
   }
   const registry = new PersonaRegistry(personas);
