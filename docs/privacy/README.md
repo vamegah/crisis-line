@@ -26,8 +26,10 @@ After the training notice, the welcome greeting asks:
 | Audit log | stored | stored | `AUDIT_RETENTION_DAYS` (90) |
 | Score records (turn ids, no text) | `not_scorable` record | `scores` | `SCORE_RETENTION_DAYS` (365); deleted with the trainee |
 | Trainee (random id plus caller key) | stored when `TRAINEE_KEY_SECRET` is set | same | deleted with the trainee |
+| Trainee PIN (G13): 4-digit code and scrypt hash of the 4-digit PIN | stored when set with the CLI | same | until cleared; deleted with the trainee |
+| Assignments (G6): cohort, scenario version, deadline, creator id | stored | stored | no purge (no personal data) |
 
-Caller speech is never written to logs. The caller number is used once per call to compute the caller key and is never stored or logged.
+Caller speech is never written to logs. The caller number is used once per call to compute the caller key and is never stored or logged. PIN digits are never stored, logged or written to events; the PIN step records only whether the trainee was linked by `pin` or `caller_number` (decision 0010).
 
 ## Encryption at rest (G9)
 

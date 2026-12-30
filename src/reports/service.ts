@@ -70,7 +70,8 @@ export function missedItems(results: readonly ScoreResult[]): MissedItem[] {
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
 
-function hasOutcome(recordsJson: readonly string[]): boolean {
+/** True if any stored scenario event recorded an outcome. Also used for assignment completion (G6). */
+export function hasOutcome(recordsJson: readonly string[]): boolean {
   return recordsJson.some((r) => (JSON.parse(r) as { kind?: unknown }[]).some((x) => x.kind === 'outcome'));
 }
 

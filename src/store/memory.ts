@@ -1,7 +1,11 @@
 import {
+  DuplicatePinCodeError,
   SequenceConflictError,
+  type AssignmentRecord,
   type AuditEntry,
   type CohortMember,
+  type SessionSetup,
+  type TraineePinRecord,
   type CohortRecord,
   type TokenRecord,
   type UserRecord,
@@ -41,6 +45,8 @@ export class InMemorySessionRepository implements Store {
   private readonly tokens = new Map<string, TokenRecord>(); // key: hash
   private readonly cohorts = new Map<string, CohortRecord[]>(); // key: tenant
   private readonly members = new Map<string, CohortMember[]>(); // key: tenant
+  private readonly pins = new Map<string, TraineePinRecord>(); // key: tenant|traineeId
+  private readonly assignments = new Map<string, AssignmentRecord[]>(); // key: tenant
   private available = true;
 
   /** Test hook: simulate the store going down. */
@@ -101,9 +107,70 @@ export class InMemorySessionRepository implements Store {
     const key = `${ctx.tenantId}|${session.id}`;
     const current = this.sessions.get(key);
     if (!current) return Promise.reject(new Error('unknown session'));
-    // The trainee link is fixed at creation.
-    this.sessions.set(key, { ...session, traineeId: current.traineeId });
+    // Scenario and trainee are set at creation or by updateSessionSetup, never by save.
+    this.sessions.set(key, {
+      ...session,
+      traineeId: current.traineeId,
+      scenarioId: current.scenarioId,
+      scenarioVersion: current.scenarioVersion,
+    });
     return Promise.resolve();
+  }
+
+  updateSessionSetup(ctx: TenantContext, sessionId: string, setup: SessionSetup): Promise<SessionRecord | undefined> {
+    this.check();
+    const key = `${ctx.tenantId}|${sessionId}`;
+    const current = this.sessions.get(key);
+    if (current?.status !== 'CREATED') return Promise.resolve(undefined);
+    const next: SessionRecord = {
+      ...current,
+      scenarioId: setup.scenarioId,
+      scenarioVersion: setup.scenarioVersion,
+      traineeId: setup.traineeId ?? current.traineeId,
+    };
+    this.sessions.set(key, next);
+    return Promise.resolve({ ...next });
+  }
+
+  setTraineePin(ctx: TenantContext, pin: TraineePinRecord): Promise<void> {
+    this.check();
+    for (const [key, p] of this.pins) {
+      if (key.startsWith(`${ctx.tenantId}|`) && p.code === pin.code && p.traineeId !== pin.traineeId) {
+        return Promise.reject(new DuplicatePinCodeError());
+      }
+    }
+    this.pins.set(`${ctx.tenantId}|${pin.traineeId}`, { ...pin });
+    return Promise.resolve();
+  }
+
+  findPinByCode(ctx: TenantContext, code: string): Promise<TraineePinRecord | undefined> {
+    this.check();
+    for (const [key, p] of this.pins) {
+      if (key.startsWith(`${ctx.tenantId}|`) && p.code === code) return Promise.resolve({ ...p });
+    }
+    return Promise.resolve(undefined);
+  }
+
+  deleteTraineePin(ctx: TenantContext, traineeId: string): Promise<boolean> {
+    this.check();
+    return Promise.resolve(this.pins.delete(`${ctx.tenantId}|${traineeId}`));
+  }
+
+  createAssignment(ctx: TenantContext, a: AssignmentRecord): Promise<{ assignment: AssignmentRecord; created: boolean }> {
+    this.check();
+    const list = this.assignments.get(ctx.tenantId) ?? [];
+    const same = list.find(
+      (x) => x.cohortId === a.cohortId && x.scenarioId === a.scenarioId && x.scenarioVersion === a.scenarioVersion && x.dueAt === a.dueAt,
+    );
+    if (same) return Promise.resolve({ assignment: { ...same }, created: false });
+    if (list.some((x) => x.id === a.id)) return Promise.reject(new Error('duplicate assignment id'));
+    this.assignments.set(ctx.tenantId, [...list, { ...a }]);
+    return Promise.resolve({ assignment: { ...a }, created: true });
+  }
+
+  listAssignments(ctx: TenantContext): Promise<AssignmentRecord[]> {
+    this.check();
+    return Promise.resolve((this.assignments.get(ctx.tenantId) ?? []).map((a) => ({ ...a })));
   }
 
   appendEvent(ctx: TenantContext, event: Omit<LifecycleEvent, 'seq' | 'tenantId'>): Promise<LifecycleEvent> {
@@ -296,6 +363,7 @@ export class InMemorySessionRepository implements Store {
       this.summaries.delete(sk);
     }
     this.trainees.delete(`${ctx.tenantId}|${traineeId}`);
+    this.pins.delete(`${ctx.tenantId}|${traineeId}`);
     this.members.set(
       ctx.tenantId,
       (this.members.get(ctx.tenantId) ?? []).filter((m) => !(m.kind === 'trainee' && m.memberId === traineeId)),

@@ -87,6 +87,18 @@ const EnvSchema = z
     DEFAULT_SCENARIO_ID: z.string().min(1).default('harbor-freight-ransomware'),
     /** 1.1.0 adds distinct voices per character (G8). 1.0.0 stays published for older sessions. */
     DEFAULT_SCENARIO_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/).default('1.1.0'),
+    /**
+     * G6: phone menu, as `id@version,id@version` in key order (1 to 9). Unset means the default
+     * scenario only, and no menu is played.
+     */
+    SCENARIO_MENU: optionalString.pipe(
+      z
+        .string()
+        .regex(/^[a-z0-9-]+@\d+\.\d+\.\d+(,[a-z0-9-]+@\d+\.\d+\.\d+){0,8}$/, 'must be id@version entries separated by commas, at most 9')
+        .optional(),
+    ),
+    /** G13: ask callers for an optional trainee PIN after the notice. Off by default. */
+    PIN_ENTRY_ENABLED: optionalBoolean.transform((v) => v ?? false),
   })
   .superRefine((env, ctx) => {
     try {
@@ -101,6 +113,12 @@ const EnvSchema = z
         path: ['AUTO_ENROLL_COHORT_ID'],
         message: 'AUTO_ENROLL_COHORT_ID requires TRAINEE_KEY_SECRET (calls must be linked to trainees)',
       });
+    }
+    if (env.SCENARIO_MENU !== undefined) {
+      const entries = env.SCENARIO_MENU.split(',');
+      if (new Set(entries).size !== entries.length) {
+        ctx.addIssue({ code: 'custom', path: ['SCENARIO_MENU'], message: 'entries must be unique' });
+      }
     }
     if (env.CR_TURN_MIN_SILENCE_MS !== undefined && env.CR_TURN_DETECTION !== true) {
       ctx.addIssue({
@@ -153,6 +171,9 @@ export interface AppConfig {
   dialogueProvider: 'offline';
   databasePath: string;
   defaultScenario: { id: string; version: string };
+  /** Phone menu in key order. Always at least one entry; one entry means no menu. */
+  scenarioMenu: { id: string; version: string }[];
+  pinEntryEnabled: boolean;
   traineeKeySecret: string | undefined;
   autoEnrollCohortId: string | undefined;
   encryption: { active: KeySpec; previous: KeySpec[] };
@@ -211,6 +232,14 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     dialogueProvider: e.DIALOGUE_PROVIDER,
     databasePath: e.DATABASE_PATH,
     defaultScenario: { id: e.DEFAULT_SCENARIO_ID, version: e.DEFAULT_SCENARIO_VERSION },
+    scenarioMenu:
+      e.SCENARIO_MENU === undefined
+        ? [{ id: e.DEFAULT_SCENARIO_ID, version: e.DEFAULT_SCENARIO_VERSION }]
+        : e.SCENARIO_MENU.split(',').map((entry) => {
+            const [id = '', version = ''] = entry.split('@');
+            return { id, version };
+          }),
+    pinEntryEnabled: e.PIN_ENTRY_ENABLED,
     traineeKeySecret: e.TRAINEE_KEY_SECRET,
     autoEnrollCohortId: e.AUTO_ENROLL_COHORT_ID,
     encryption: {

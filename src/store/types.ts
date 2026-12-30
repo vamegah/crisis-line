@@ -13,7 +13,10 @@ export interface SessionRecord {
   readonly tenantId: string;
   readonly callSid: string;
   readonly correlationId: string;
-  /** Scenario id and version are fixed when the session is created (AC3.2). */
+  /**
+   * Scenario id and version are fixed before the simulation starts (AC3.2): at creation, or by
+   * the call setup menu while the session is still CREATED (G6).
+   */
   readonly scenarioId: string;
   readonly scenarioVersion: string;
   status: SessionStatus;
@@ -61,8 +64,21 @@ export interface SessionRepository {
   save(ctx: TenantContext, session: SessionRecord): Promise<void>;
   appendEvent(ctx: TenantContext, event: Omit<LifecycleEvent, 'seq' | 'tenantId'>): Promise<LifecycleEvent>;
   listEvents(ctx: TenantContext, sessionId: string): Promise<LifecycleEvent[]>;
+  /**
+   * G6/G13: sets the scenario and trainee chosen during call setup (PIN and menu). Applies only
+   * while the session is still CREATED, before the simulation starts; returns undefined
+   * otherwise. `save` never changes these fields.
+   */
+  updateSessionSetup(ctx: TenantContext, sessionId: string, setup: SessionSetup): Promise<SessionRecord | undefined>;
   /** Readiness probe. Throws if the store is unavailable. */
   ping(): Promise<void>;
+}
+
+export interface SessionSetup {
+  scenarioId: string;
+  scenarioVersion: string;
+  /** Undefined leaves the trainee link unchanged. */
+  traineeId: string | undefined;
 }
 
 /**
@@ -273,6 +289,58 @@ export interface AccessRepository {
   traineeIdsForTrainer(ctx: TenantContext, trainerUserId: string): Promise<string[]>;
 }
 
+/**
+ * G13: phone PIN for a trainee. The caller types `code` (4 digits, unique per tenant, used for
+ * lookup) followed by the 4-digit PIN. Only a scrypt hash of the PIN is stored.
+ */
+export interface TraineePinRecord {
+  readonly traineeId: string;
+  readonly code: string;
+  /** base64 scrypt output. */
+  readonly hash: string;
+  /** base64 random salt. */
+  readonly salt: string;
+  /** Parameters used, for example `scrypt:N=16384,r=8,p=1,len=32`. */
+  readonly params: string;
+  readonly createdAt: string;
+}
+
+export class DuplicatePinCodeError extends Error {
+  constructor() {
+    super('PIN code already in use in this tenant');
+    this.name = 'DuplicatePinCodeError';
+  }
+}
+
+export interface PinRepository {
+  /** Replaces the trainee's PIN. Throws DuplicatePinCodeError if another trainee uses the code. */
+  setTraineePin(ctx: TenantContext, pin: TraineePinRecord): Promise<void>;
+  findPinByCode(ctx: TenantContext, code: string): Promise<TraineePinRecord | undefined>;
+  deleteTraineePin(ctx: TenantContext, traineeId: string): Promise<boolean>;
+}
+
+/** G6: a scenario version a cohort must complete before a deadline. */
+export interface AssignmentRecord {
+  readonly id: string;
+  readonly cohortId: string;
+  readonly scenarioId: string;
+  readonly scenarioVersion: string;
+  readonly dueAt: string;
+  /** `user:<id>`. */
+  readonly createdBy: string;
+  readonly createdAt: string;
+}
+
+export interface AssignmentRepository {
+  /**
+   * Idempotent per (tenant, cohort, scenario version, due time): a repeat returns the existing
+   * assignment with `created: false`.
+   */
+  createAssignment(ctx: TenantContext, a: AssignmentRecord): Promise<{ assignment: AssignmentRecord; created: boolean }>;
+  /** Oldest first. */
+  listAssignments(ctx: TenantContext): Promise<AssignmentRecord[]>;
+}
+
 export interface SessionListing {
   /** All sessions of the tenant, newest first. */
   listSessions(ctx: TenantContext): Promise<SessionRecord[]>;
@@ -283,4 +351,6 @@ export type Store = SessionRepository &
   ScenarioEventRepository &
   PrivacyRepository &
   ScoreRepository &
-  AccessRepository;
+  AccessRepository &
+  PinRepository &
+  AssignmentRepository;

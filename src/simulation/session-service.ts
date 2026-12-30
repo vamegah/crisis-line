@@ -18,7 +18,7 @@ export interface SessionServiceDeps {
   timers: Timers;
   logger: Logger;
   reconnectGraceMs: number;
-  /** Scenario assigned to new calls. CORE uses one configured scenario. */
+  /** Scenario assigned to new calls; the call setup menu can change it before the call starts (G6). */
   defaultScenario: { id: string; version: string };
   /** Called once a session reaches a terminal status (for example to score it). Must not throw. */
   onSessionEnded?: (ctx: TenantContext, session: SessionRecord) => void;
@@ -59,6 +59,30 @@ export class SessionService {
       at: now,
     });
     return session;
+  }
+
+  /**
+   * G6/G13: records the scenario and trainee chosen during call setup (PIN and menu). Only
+   * while the session is CREATED; returns undefined if the simulation has already started.
+   * The event names ids and the method only, never digits the caller pressed.
+   */
+  async applySetup(
+    ctx: TenantContext,
+    sessionId: string,
+    setup: { scenarioId: string; scenarioVersion: string; traineeId: string | undefined; reason: string },
+  ): Promise<SessionRecord | undefined> {
+    const updated = await this.deps.repo.updateSessionSetup(ctx, sessionId, setup);
+    if (!updated) return undefined;
+    await this.deps.repo.appendEvent(ctx, {
+      sessionId,
+      type: 'session.setup',
+      from: 'CREATED',
+      to: 'CREATED',
+      reason: `${setup.reason}:${setup.scenarioId}@${setup.scenarioVersion}`,
+      correlationId: updated.correlationId,
+      at: this.nowIso(),
+    });
+    return updated;
   }
 
   /**

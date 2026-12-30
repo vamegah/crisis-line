@@ -3,9 +3,13 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { SessionStatus } from '../simulation/lifecycle.js';
 import {
+  DuplicatePinCodeError,
   SequenceConflictError,
+  type AssignmentRecord,
   type AuditEntry,
   type CohortMember,
+  type SessionSetup,
+  type TraineePinRecord,
   type CohortRecord,
   type TokenRecord,
   type UserRecord,
@@ -210,6 +214,35 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    // G13 phone PINs (scrypt hash only) and G6 scenario assignments.
+    version: 5,
+    sql: `
+      CREATE TABLE trainee_pins (
+        tenant_id TEXT NOT NULL,
+        trainee_id TEXT NOT NULL,
+        code TEXT NOT NULL,
+        hash TEXT NOT NULL,
+        salt TEXT NOT NULL,
+        params TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (tenant_id, trainee_id),
+        UNIQUE (tenant_id, code)
+      );
+      CREATE TABLE assignments (
+        tenant_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        cohort_id TEXT NOT NULL,
+        scenario_id TEXT NOT NULL,
+        scenario_version TEXT NOT NULL,
+        due_at TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (tenant_id, id),
+        UNIQUE (tenant_id, cohort_id, scenario_id, scenario_version, due_at)
+      );
+    `,
+  },
 ];
 
 type Row = Record<string, unknown>;
@@ -288,6 +321,18 @@ function toScore(r: Row): ScoreRecord {
     supersedes: optStr(r, 'supersedes'),
     correlationId: str(r, 'correlation_id'),
     calculatedAt: str(r, 'calculated_at'),
+  };
+}
+
+function toAssignment(r: Row): AssignmentRecord {
+  return {
+    id: str(r, 'id'),
+    cohortId: str(r, 'cohort_id'),
+    scenarioId: str(r, 'scenario_id'),
+    scenarioVersion: str(r, 'scenario_version'),
+    dueAt: str(r, 'due_at'),
+    createdBy: str(r, 'created_by'),
+    createdAt: str(r, 'created_at'),
   };
 }
 
@@ -414,6 +459,77 @@ export class SqliteStore implements Store {
         s.id,
       );
     return Number(result.changes) === 1 ? Promise.resolve() : Promise.reject(new Error('unknown session'));
+  }
+
+  updateSessionSetup(ctx: TenantContext, sessionId: string, setup: SessionSetup): Promise<SessionRecord | undefined> {
+    const r = this.db
+      .prepare(
+        `UPDATE sessions SET scenario_id = ?, scenario_version = ?, trainee_id = COALESCE(?, trainee_id)
+         WHERE tenant_id = ? AND id = ? AND status = 'CREATED'`,
+      )
+      .run(setup.scenarioId, setup.scenarioVersion, setup.traineeId ?? null, ctx.tenantId, sessionId);
+    if (Number(r.changes) !== 1) return Promise.resolve(undefined);
+    return this.findById(ctx, sessionId);
+  }
+
+  setTraineePin(ctx: TenantContext, p: TraineePinRecord): Promise<void> {
+    try {
+      this.db
+        .prepare(
+          `INSERT INTO trainee_pins (tenant_id, trainee_id, code, hash, salt, params, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (tenant_id, trainee_id) DO UPDATE SET code = excluded.code, hash = excluded.hash, salt = excluded.salt,
+             params = excluded.params, created_at = excluded.created_at`,
+        )
+        .run(ctx.tenantId, p.traineeId, p.code, p.hash, p.salt, p.params, p.createdAt);
+      return Promise.resolve();
+    } catch (err) {
+      if (err instanceof Error && /UNIQUE/i.test(err.message)) return Promise.reject(new DuplicatePinCodeError());
+      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+    }
+  }
+
+  findPinByCode(ctx: TenantContext, code: string): Promise<TraineePinRecord | undefined> {
+    const r = this.db.prepare('SELECT * FROM trainee_pins WHERE tenant_id = ? AND code = ?').get(ctx.tenantId, code);
+    return Promise.resolve(
+      r
+        ? {
+            traineeId: str(r, 'trainee_id'),
+            code: str(r, 'code'),
+            hash: str(r, 'hash'),
+            salt: str(r, 'salt'),
+            params: str(r, 'params'),
+            createdAt: str(r, 'created_at'),
+          }
+        : undefined,
+    );
+  }
+
+  deleteTraineePin(ctx: TenantContext, traineeId: string): Promise<boolean> {
+    const r = this.db.prepare('DELETE FROM trainee_pins WHERE tenant_id = ? AND trainee_id = ?').run(ctx.tenantId, traineeId);
+    return Promise.resolve(Number(r.changes) > 0);
+  }
+
+  createAssignment(ctx: TenantContext, a: AssignmentRecord): Promise<{ assignment: AssignmentRecord; created: boolean }> {
+    return Promise.resolve(
+      this.tx(() => {
+        const r = this.db
+          .prepare(
+            `INSERT OR IGNORE INTO assignments (tenant_id, id, cohort_id, scenario_id, scenario_version, due_at, created_by, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(ctx.tenantId, a.id, a.cohortId, a.scenarioId, a.scenarioVersion, a.dueAt, a.createdBy, a.createdAt);
+        const row = this.db
+          .prepare('SELECT * FROM assignments WHERE tenant_id = ? AND cohort_id = ? AND scenario_id = ? AND scenario_version = ? AND due_at = ?')
+          .get(ctx.tenantId, a.cohortId, a.scenarioId, a.scenarioVersion, a.dueAt);
+        if (!row) throw new Error('duplicate assignment id');
+        return { assignment: toAssignment(row), created: Number(r.changes) === 1 };
+      }),
+    );
+  }
+
+  listAssignments(ctx: TenantContext): Promise<AssignmentRecord[]> {
+    const rows = this.db.prepare('SELECT * FROM assignments WHERE tenant_id = ? ORDER BY created_at, id').all(ctx.tenantId);
+    return Promise.resolve(rows.map(toAssignment));
   }
 
   appendEvent(ctx: TenantContext, e: Omit<LifecycleEvent, 'seq' | 'tenantId'>): Promise<LifecycleEvent> {
@@ -630,6 +746,7 @@ export class SqliteStore implements Store {
         }
         const sessions = this.db.prepare('DELETE FROM sessions WHERE tenant_id = ? AND trainee_id = ?').run(ctx.tenantId, traineeId);
         this.db.prepare('DELETE FROM trainees WHERE tenant_id = ? AND id = ?').run(ctx.tenantId, traineeId);
+        this.db.prepare('DELETE FROM trainee_pins WHERE tenant_id = ? AND trainee_id = ?').run(ctx.tenantId, traineeId);
         this.db
           .prepare("DELETE FROM cohort_members WHERE tenant_id = ? AND kind = 'trainee' AND member_id = ?")
           .run(ctx.tenantId, traineeId);

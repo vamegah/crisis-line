@@ -55,7 +55,8 @@ export function voiceBody(callSid: string, from: string): Record<string, string>
   return { CallSid: callSid, AccountSid: 'ACXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX', From: from, To: '+12065550199', CallStatus: 'ringing', Direction: 'inbound' };
 }
 
-export async function postSigned(h: Harness, path: '/voice' | '/voice/action', body: Record<string, string>) {
+/** `path` may include a query string (the G6/G13 setup callbacks); Twilio signs the full URL. */
+export async function postSigned(h: Harness, path: string, body: Record<string, string>) {
   return h.built.app.inject({
     method: 'POST',
     url: path,

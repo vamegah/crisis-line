@@ -131,6 +131,51 @@ async function scenariosView() {
   show(el('h2', {}, 'Scenarios'), table(['Id', 'Version', 'Title', 'State'], rows));
 }
 
+// G6: assignments. Trainers and admins create them; trainees see their own progress.
+async function assignmentsView(message) {
+  const { status, body } = await api('/assignments');
+  if (status !== 200) return show(denied(status));
+  const rows = body.assignments.map((a) =>
+    el(
+      'tr',
+      {},
+      ...[a.scenario.title ?? a.scenario.id, `${a.scenario.id}@${a.scenario.version}`, a.cohortId, a.dueAt, a.open ? 'open' : 'closed', `${a.completedCount} of ${a.traineeCount}`].map((x) =>
+        el('td', {}, x),
+      ),
+    ),
+  );
+  const parts = [
+    el('h2', {}, 'Assignments'),
+    message ? el('p', { role: 'status' }, message) : '',
+    body.assignments.length === 0 ? el('p', {}, 'No assignments yet.') : table(['Scenario', 'Version', 'Cohort', 'Due', 'State', 'Completed'], rows),
+  ];
+  const scenarios = await api('/scenarios');
+  if (scenarios.status === 200) {
+    const select = el('select', { id: 'asg-scenario' }, ...scenarios.body.scenarios.filter((s) => s.published).map((s) => el('option', { value: `${s.id}@${s.version}` }, `${s.title} (${s.version})`)));
+    parts.push(
+      el('h3', {}, 'New assignment'),
+      el('label', { for: 'asg-cohort' }, 'Cohort id'),
+      el('input', { id: 'asg-cohort', type: 'text', autocomplete: 'off' }),
+      el('label', { for: 'asg-scenario' }, 'Scenario'),
+      select,
+      el('label', { for: 'asg-due' }, 'Due (your local time)'),
+      el('input', { id: 'asg-due', type: 'datetime-local' }),
+      el('button', { type: 'button', onclick: () => void createAssignment() }, 'Assign'),
+    );
+  }
+  show(...parts);
+}
+
+async function createAssignment() {
+  const due = $('asg-due').value;
+  const payload = { cohortId: $('asg-cohort').value.trim(), scenario: $('asg-scenario').value, dueAt: due ? new Date(due).toISOString() : '' };
+  const { status, body } = await api('/assignments', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+  if (status === 201 || status === 200) return assignmentsView(status === 201 ? 'Assignment created.' : 'That assignment already exists.');
+  if (status === 400) return assignmentsView(`Not created: ${(body.issues ?? []).join('; ')}`);
+  if (status === 404) return assignmentsView('Not created: cohort not found, or you are not a trainer of it.');
+  return show(denied(status));
+}
+
 function signOut(message) {
   sessionStorage.removeItem(TOKEN_KEY);
   $('app').hidden = true;
@@ -156,7 +201,7 @@ document.addEventListener('DOMContentLoaded', () => {
     void start().catch(() => undefined);
   });
   $('logout').addEventListener('click', () => signOut());
-  const views = { sessions: sessionsView, cohort: cohortView, scenarios: scenariosView };
+  const views = { sessions: sessionsView, cohort: cohortView, assignments: () => assignmentsView(), scenarios: scenariosView };
   for (const b of document.querySelectorAll('nav [data-view]')) {
     b.addEventListener('click', () => void views[b.getAttribute('data-view')]().catch(() => undefined));
   }

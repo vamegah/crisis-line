@@ -76,6 +76,6 @@ Triggered by requests such as "Can I speak to the account holder?".
 
 ## Current limits
 
-- Not reachable by phone yet. Calls use `DEFAULT_SCENARIO_ID` (the ransomware scenario) until the scenario menu (G6) is built.
+- Reachable by phone through the scenario menu when listed in `SCENARIO_MENU`, or through an assignment (G6, decision 0010). Without either, calls use `DEFAULT_SCENARIO_ID` (the ransomware scenario).
 - With the offline stand-in model, no observations are made, so variables do not change in a live call. Tests use a scripted model.
 - Published and locked in `content.lock.json`; changes need a new version.

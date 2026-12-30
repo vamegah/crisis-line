@@ -39,6 +39,8 @@ Endpoints:
 | `GET /healthz` | Liveness |
 | `GET /readyz` | Readiness (session store reachable) |
 | `POST /voice/action` | Twilio `<Connect action>` callback (handoffs, call end) |
+| `POST /voice/pin?attempt=N` | `<Gather>` action for the optional trainee PIN (G13, only with `PIN_ENTRY_ENABLED=true`) |
+| `POST /voice/menu?attempt=N` | `<Gather>` action for the scenario menu (G6, only when `SCENARIO_MENU` has more than one entry) |
 | `GET /dashboard` | Trainer dashboard page |
 | `/api/*` | Dashboard JSON API (bearer token required) |
 
@@ -56,6 +58,12 @@ npm.cmd run admin -- add-to-cohort --cohort <cohortId> --trainer <userId>
 ```
 
 Each `create-user` prints a token once. Open `/dashboard` and paste it. Full command list: `npm.cmd run admin -- help`.
+
+## Scenario menu and PINs (G6, G13; decision 0010)
+
+- Phone menu: set `SCENARIO_MENU` to published `id@version` entries in key order, for example all four scenarios (see `.env.example`). Startup fails if an entry is not published. Empty means the default scenario, with no menu.
+- PINs: set `PIN_ENTRY_ENABLED=true`, then `npm.cmd run admin -- set-pin --trainee-user <userId>` (or `--trainee <traineeId>`). It prints 8 digits once; give them to the trainee. `clear-pin --trainee <traineeId>` removes a PIN.
+- Each setup step is an extra Twilio request. If several calls start at once, raise `RATE_LIMIT_PER_MINUTE` (default 30 per client IP).
 
 ## Connect a Twilio number (not yet verified live, task P1.13)
 

@@ -28,7 +28,9 @@ import { ScenarioService } from './simulation/scenario-service.js';
 import { SessionService, type Clock, type Timers } from './simulation/session-service.js';
 import type { Store, TenantContext } from './store/types.js';
 import { registerHealthRoutes } from './voice/health.js';
-import { FixedWindowRateLimiter } from './voice/rate-limit.js';
+import { FailureCounter, FixedWindowRateLimiter } from './voice/rate-limit.js';
+import { AssignmentService } from './assignments/service.js';
+import { CallSetup, type MenuEntry } from './voice/call-setup.js';
 import { registerVoiceWebhook, websocketUrl } from './voice/webhook.js';
 import { attachRelayWebSocket } from './voice/ws.js';
 
@@ -68,6 +70,7 @@ export interface BuiltApp {
   metrics: Metrics;
   limiter: CallLimiter;
   alerter: Alerter;
+  assignments: AssignmentService;
 }
 
 export class MissingDefaultScenarioError extends Error {
@@ -77,10 +80,28 @@ export class MissingDefaultScenarioError extends Error {
   }
 }
 
+export class InvalidScenarioMenuError extends Error {
+  constructor(entry: string, why: string) {
+    super(`SCENARIO_MENU entry ${entry} ${why}`);
+    this.name = 'InvalidScenarioMenuError';
+  }
+}
+
+/** G13: failed PIN entries allowed per caller key per hour before the PIN step is skipped. */
+export const PIN_FAILURES_PER_HOUR = 10;
+
 export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   const { config } = deps;
   const defaultDef = deps.registry.get(config.defaultScenario.id, config.defaultScenario.version);
   if (!defaultDef) throw new MissingDefaultScenarioError(config.defaultScenario.id, config.defaultScenario.version);
+  // G6: every menu entry must be a loaded, published scenario version.
+  const menu: MenuEntry[] = config.scenarioMenu.map((m) => {
+    const key = `${m.id}@${m.version}`;
+    const def = deps.registry.get(m.id, m.version);
+    if (!def) throw new InvalidScenarioMenuError(key, 'is not in the scenario registry');
+    if (config.scenarioMenu.length > 1 && !deps.publishedScenarios.has(key)) throw new InvalidScenarioMenuError(key, 'is not published');
+    return { id: m.id, version: m.version, title: def.title };
+  });
   const clock = deps.clock ?? { now: () => new Date() };
   const timers: Timers = deps.timers ?? {
     setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -233,6 +254,8 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
 
   registerHealthRoutes(app, { repo: store });
   const reports = new ReportService({ repo: store, scenarios: deps.registry, scoring });
+  const assignments = new AssignmentService({ store, scenarios: deps.registry, publishedScenarios: deps.publishedScenarios, clock, newId });
+  const pinFailures = new FailureCounter(PIN_FAILURES_PER_HOUR, 3_600_000, clock);
   registerDashboardApi(app, {
     store: store,
     clock,
@@ -242,6 +265,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     retention,
     scenarios: deps.registry,
     publishedScenarios: deps.publishedScenarios,
+    assignments,
     rateLimiter: new FixedWindowRateLimiter(config.dashboardRateLimitPerMinute, 60_000, clock),
     tenantRateLimiter: new FixedWindowRateLimiter(config.dashboardTenantRateLimitPerMinute, 60_000, clock),
     metrics,
@@ -264,6 +288,20 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     traineeFor,
     limiter,
     callerKeyFor,
+    setup: (connect) =>
+      new CallSetup({
+        publicBaseUrl: config.publicBaseUrl,
+        tenant,
+        pinEntryEnabled: config.pinEntryEnabled,
+        menu,
+        sessions,
+        pins: store,
+        assignments,
+        traineeFor,
+        callerKeyFor,
+        pinFailures,
+        connect,
+      }),
     metrics,
   });
   attachRelayWebSocket(app, {
@@ -299,5 +337,6 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   }
 
   deps.logger.info({ model: deps.model.name }, 'dialogue model configured');
-  return { app, store, sessions, scenarios, dialogue, memory, handoffs, consent, transcripts, retention, scoring, metrics, limiter, alerter };
+  if (config.pinEntryEnabled) deps.logger.info('PIN_ENTRY_ENABLED: callers are asked for an optional trainee PIN');
+  return { app, store, sessions, scenarios, dialogue, memory, handoffs, consent, transcripts, retention, scoring, metrics, limiter, alerter, assignments };
 }

@@ -1,4 +1,7 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { isTerminal } from '../simulation/lifecycle.js';
+import { MENU_PATH, PIN_PATH, type CallSetup } from './call-setup.js';
 import type { AppConfig } from '../config/env.js';
 import type { SignatureValidator } from '../adapters/twilio/signature.js';
 import type { HandoffController } from '../handoffs/controller.js';
@@ -49,8 +52,12 @@ export interface VoiceWebhookDeps {
   limiter: CallLimiter;
   /** Key used to count a caller's concurrent calls. Never the raw number. */
   callerKeyFor: (from: string | undefined) => string | undefined;
+  /** G6/G13 PIN and menu steps. Built with the Relay TwiML builder registered here. */
+  setup: (connect: (session: SessionRecord, greeting: string) => string) => CallSetup;
   metrics?: Metrics;
 }
+
+const AttemptQuery = z.strictObject({ attempt: z.enum(['1', '2', '3']).transform(Number) });
 
 /**
  * Shared checks for Twilio callbacks: rate limit, signature, CallSid shape.
@@ -94,6 +101,47 @@ export function registerVoiceWebhook(app: FastifyInstance, deps: VoiceWebhookDep
       parameters: { correlationId: session.correlationId },
       actionUrl,
     });
+  const connect = (session: SessionRecord, greeting: string) => relayTwiml(session, greeting, deps.openingVoice(session));
+  const setup = deps.setup(connect);
+
+  /**
+   * PIN and menu callbacks (G6, G13). Same checks as every Twilio callback. `Digits` is never
+   * logged. A callback for a session that already started changes nothing.
+   */
+  const setupRoute = (path: string, handle: (session: SessionRecord, digits: string, attempt: number, from: string | undefined, log: FastifyBaseLogger) => Promise<string>) => {
+    app.post(path, async (req, reply) => {
+      const verified = await verifiedParams(deps, req, reply);
+      if (!verified) return reply;
+      const query = AttemptQuery.safeParse(req.query);
+      if (!query.success) {
+        req.log.warn('setup callback rejected: bad attempt parameter');
+        return reply.code(400).type('text/plain').send('Bad Request');
+      }
+      const str = (k: string) => {
+        const v = verified.params[k];
+        return typeof v === 'string' ? v : undefined;
+      };
+      try {
+        const session = await deps.sessions.findByCallSid(deps.tenant, verified.callSid);
+        if (!session) {
+          req.log.warn('setup callback for an unknown call');
+          return await reply.type('text/xml').send(buildUnavailableTwiml());
+        }
+        const log = req.log.child({ sessionCorrelationId: session.correlationId, sessionId: session.id });
+        if (isTerminal(session.status)) return await reply.type('text/xml').send(buildHangupTwiml());
+        if (session.status !== 'CREATED') {
+          log.warn('setup callback after the simulation started; nothing changed');
+          return await reply.type('text/xml').send(setup.repeat(session));
+        }
+        return await reply.type('text/xml').send(await handle(session, str('Digits') ?? '', query.data.attempt, str('From'), log));
+      } catch (err) {
+        req.log.error({ err }, 'setup callback failed');
+        return reply.code(200).type('text/xml').send(buildUnavailableTwiml());
+      }
+    });
+  };
+  setupRoute(PIN_PATH, (session, digits, attempt, from, log) => setup.onPin(session, digits, attempt, from, log));
+  setupRoute(MENU_PATH, (session, digits, attempt) => setup.onMenu(session, digits, attempt));
 
   app.post(VOICE_WEBHOOK_PATH, async (req, reply) => {
     const verified = await verifiedParams(deps, req, reply);
@@ -115,11 +163,13 @@ export function registerVoiceWebhook(app: FastifyInstance, deps: VoiceWebhookDep
         reservation = r.token;
       }
       // The caller number is used only to derive a pseudonymous key; it is never stored or logged.
-      const traineeId = await deps.traineeFor(from);
+      // With PIN entry on, the trainee is linked after the PIN step instead (PIN takes priority).
+      const traineeId = setup.pinEntryEnabled ? undefined : await deps.traineeFor(from);
       const session = await deps.sessions.registerCall(deps.tenant, verified.callSid, traineeId === undefined ? {} : { traineeId });
       if (reservation !== undefined) deps.limiter.bind(reservation, session.id);
       req.log.info({ sessionCorrelationId: session.correlationId, sessionId: session.id }, 'voice webhook accepted');
-      return await reply.type('text/xml').send(relayTwiml(session, OPENING_GREETING, deps.openingVoice(session)));
+      const twiml = session.status === 'CREATED' ? await setup.start(session, from, req.log) : connect(session, OPENING_GREETING);
+      return await reply.type('text/xml').send(twiml);
     } catch (err) {
       if (reservation !== undefined) deps.limiter.cancel(reservation);
       req.log.error({ err }, 'voice webhook failed to register session');
