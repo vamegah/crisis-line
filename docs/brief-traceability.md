@@ -1,0 +1,176 @@
+# Brief traceability and gap analysis
+
+Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLine/requirements.md`) and the code on `main` at `75f35a0`.
+
+| Status | Meaning |
+|---|---|
+| **Built** | Implemented and covered by offline tests |
+| **Partial** | Part of the requirement is built; the rest is a gap |
+| **Gap** | Not built and in CORE scope. The ID refers to the gap backlog in `.kiro/specs/CrisisLine/tasks.md` |
+| **Blocked** | Built behind an interface or planned, but waits on credentials (decision 0002) |
+| **Deferred (EXT)** | Out of CORE scope by an owner decision; not started |
+| **Different by decision** | Built in a different way, with the decision cited |
+
+## 1. Executive summary
+
+| Brief item | Status | Evidence or gap |
+|---|---|---|
+| Call a phone number, talk to AI NPCs | Built, Blocked for LLM | Conversation Relay webhook and WebSocket; the LLM adapter waits on a key (P3.9) |
+| Scenarios: ransomware, hostile customer, supplier crisis, internal incident command | Partial | Ransomware only (`scenarios/harbor-freight-ransomware`). **G7**: three more scenarios |
+| Each NPC: distinct personality | Built | Persona sheets `characters/*.json` |
+| Each NPC: distinct voice | Partial | Per-persona voice settings are supported in TwiML, but none are set. **G8** |
+| Hidden agenda, dynamic reaction model | Built | Hidden facts with disclosure rules; trust and tension rules; transitions |
+| Records the session | Different by decision | Transcript only, with consent; no audio (decision 0001, Q5) |
+| Scores on negotiation frameworks | Built | Rubric v1: empathy, calibrated questions, verification, promises, time |
+| Trainer dashboard: cohort management and analytics | Partial | Dashboard and cohort reports built; cohorts managed through the CLI. Scenario assignment: **G6**. Missed-item analytics: **G1** |
+
+## 3. Personas
+
+| Persona need | Status | Evidence or gap |
+|---|---|---|
+| Trainee: realistic 15-minute negotiation | Built, Blocked for LLM | 20-minute cap; realism needs the model |
+| Trainee: receives a scorecard | Partial | Score and feedback in the dashboard (Trainee role sees own). SMS or email: Deferred (EXT, Q5) |
+| Trainer: assigns scenarios | Gap | **G6** |
+| Trainer: reviews transcripts and scores, sees who struggles | Built, Partial | Session view and reports built. Frequently missed rubric items: **G1** |
+| Program Admin: SSO | Deferred (EXT) | Decision 0001 (Q3) |
+| Program Admin: audit logs | Built | `GET /api/audit` |
+| Program Admin: content versioning | Built | `content.lock.json`, sessions pinned to scenario version |
+| Program Admin: SCORM/xAPI export | Deferred (EXT) | Decision 0001 (Q3) |
+| Program Admin: data retention | Partial | Env-configured for the one tenant. Per-tenant settings: **G10** |
+| Scenario Author: create NPCs without code | Partial | JSON files plus `POST /api/scenarios/validate`; no editing UI. **G11** |
+
+## 4.1 Multi-persona NPC engine
+
+| Brief item | Status | Evidence or gap |
+|---|---|---|
+| NPCs with traits, secrets, triggers, levers | Built | Persona sheets and scenario facts, rules, signals |
+| System prompt from structured sheets, reproducible | Built | `src/characters/prompt.ts` (deterministic, tested) |
+| Voice per NPC (ElevenLabs or Twilio TTS) | Partial | `TTS_PROVIDER` allows Google, Amazon, ElevenLabs; persona voice fields are empty. **G8** |
+| Mid-call handoff with context carryover via `<Connect action>` | Built, Blocked live | `src/handoffs/`; live spike P4.5 |
+| "Speak to the supervisor" | Built | Request detection |
+| "Escalate to legal" | Gap | The phrase is not detected, and there is no legal character. Belongs with **G7** |
+
+## 4.2 Dynamic scenario state and branching
+
+| Brief item | Status | Evidence |
+|---|---|---|
+| Hidden state variables that change behavior | Built | Variables, rules, transitions; state in the prompt |
+| Consequence narration: poor move degrades state | Built | `hostility-escalates` rule; talks collapse at tension 10. How visibly the NPC reacts depends on the model (Blocked) |
+
+## 4.3 Scoring and scorecard
+
+| Brief item | Status | Evidence or gap |
+|---|---|---|
+| Deterministic rubric engine, not the LLM | Built | `src/scoring/`; determinism tested across processes |
+| Real-time scoring | Different | Scored when the call ends (decision 0005). No in-call scoring |
+| Post-call scorecard via SMS or email | Deferred (EXT) | Decision 0001 (Q5) |
+| Timestamped highlights | Partial | Moments cite turn ids; timestamps exist on transcript turns but are not shown in feedback. **G2** |
+| Coaching recommendations | Built | Rubric improvement lines |
+| Aggregate: completion rate, average score by scenario | Built | Cohort report (reconciliation-tested) |
+| Aggregate: frequently missed rubric items | Gap | **G1** |
+
+## 4.4 Enterprise training ops
+
+| Brief item | Status | Evidence or gap |
+|---|---|---|
+| Cohorts | Built | Cohorts and members (CLI) |
+| Assign scenarios to teams, deadlines, completion tracking | Gap | **G6**. Needs more than one scenario (G7) and a way for the caller to pick one (DTMF menu) |
+| SCORM/xAPI export | Deferred (EXT) | Q3 |
+| Content versioning; sessions linked to the version used | Built | Content lock; `scenario_version` on every session |
+| SSO | Deferred (EXT) | Q3 |
+| RBAC, tenant isolation | Built | Role matrix with denial tests; tenant-scoped queries |
+
+## 4.5 Recording and compliance
+
+| Brief item | Status | Evidence |
+|---|---|---|
+| Disclosure at the start of every call | Built | Training notice plus consent question, which says the trainer can review the transcript |
+| Transcript PII redaction before storage | Built | `src/privacy/redact.ts`; limits documented |
+| Raw audio retention per tenant | Different by decision | No audio stored (Q5) |
+| Consent before the simulation; evidence in the audit log | Built | DTMF or voice; `consents` and `audit_log` |
+
+## 5. Technical architecture
+
+| Brief item | Status | Note |
+|---|---|---|
+| Conversation Relay | Built | |
+| Orchestrator: FastAPI or Node.js | Built | Node.js and TypeScript (decision 0001) |
+| LLM: Claude or OpenAI, tool calling | Blocked | OpenAI chosen (decision 0003); structured JSON output is planned, method to verify against OpenAI docs |
+| Redis and PostgreSQL state store | Different by decision | SQLite via `node:sqlite`, single process (decision 0001, AD-03). **G12** if PostgreSQL is wanted |
+| PostgreSQL and S3 append-only session and audit store | Different by decision | SQLite; append-only by application convention, not immutable (AC7.7) |
+| Dashboard with SSO, RBAC, analytics | Partial | RBAC and analytics built; SSO Deferred (EXT) |
+| interruptSensitivity, turnMinSilence, ignoreBackchannel tuning | Built | `CR_INTERRUPT_SENSITIVITY`, `CR_TURN_MIN_SILENCE_MS`, `CR_IGNORE_BACKCHANNEL`; values to tune on a live call |
+| Handoff via `end` and `<Connect action>` | Built, Blocked live | |
+
+## 6. Enterprise-grade requirements
+
+| Category | Status | Evidence or gap |
+|---|---|---|
+| Multi-tenancy: tenant id on every row, isolated data | Built | Isolation tests on both stores |
+| Multi-tenancy: tenant-specific scenarios and API keys; row-level security | Partial | Scenarios are global files; no per-tenant API keys; isolation is enforced in application queries, not database RLS. Calls use one configured tenant. **G10** |
+| RBAC: Trainee call and own scores | Built | |
+| RBAC: Trainer assign and view cohort | Partial | View built; assign **G6** |
+| RBAC: Scenario Author create and edit NPCs | Partial | List, read, validate; edits through files and git. **G11** |
+| RBAC: Tenant Admin config, SSO, retention | Partial | Deletion and audit via API; config and retention via env; SSO EXT. **G10** |
+| SSO (SAML/OIDC) | Deferred (EXT) | |
+| Phone access by trainee PIN or employee id | Different by decision | Pseudonymous key from the caller number (decision 0004). PIN is **G13** if wanted |
+| Recording consent: disclosure, DTMF or voice, audit log | Built | |
+| Retention per tenant: audio, transcripts, scores; purge with audit | Partial | Transcripts 30 days, scores 365 days, audit 90 days, env-configured, purge audited; no audio; not per tenant (**G10**). The brief's examples (transcripts 1 year, scores 3 years) are reachable through configuration |
+| Scoring integrity: deterministic, versioned rubrics, reproducible | Built | |
+| Observability: lifecycle traces | Built | Lifecycle events and correlation IDs |
+| Observability: latency percentiles per NPC | Partial | Percentiles per turn kind, not per character. **G3** |
+| Observability: interruption rate, completion rate | Built | Counters and cohort report |
+| Observability: alerting on dropped calls or scoring failures | Gap | Errors are logged; no alert signal. **G5** |
+| Content governance: versioning, no live edits | Built | Content lock |
+| Content governance: staging to production promotion, rollback | Partial | Draft (unlocked) and published versions; `DEFAULT_SCENARIO_VERSION` can point back to an older published version. No staging environment or promotion command beyond `publish` |
+| Security: webhook signatures | Built | |
+| Security: encrypted transcript storage | Gap | Transcripts are plain text in SQLite. **G9** |
+| Security: PII redaction before persistence | Built | |
+| Security: secrets in a vault | Different | Environment variables, never in code or logs. A vault depends on the hosting platform |
+| Rate limiting: per-trainee concurrent calls | Built | 1 per caller |
+| Rate limiting: per-tenant API limits | Partial | Per IP; no per-tenant or per-token limit. **G4** |
+| Abuse detection | Partial | Rate limits, concurrent call caps, 20-minute cap; no anomaly detection |
+
+## 7. Judging criteria claims
+
+| Claim in the brief | Can be shown today? |
+|---|---|
+| Tuned interruption sensitivity | Configurable; tuning needs a live call |
+| Multi-character handoff | Yes (offline); live Blocked |
+| Deterministic scoring plus LLM hybrid | Scoring yes; LLM Blocked |
+| Non-trivial state machine | Yes |
+| Distinct voices | No: **G8** |
+| SCORM export, as listed under Innovation | No: Deferred (EXT). Do not claim it |
+| Scorecard within minutes of the call | Yes, in the dashboard; SMS or email No |
+
+## 8. Submission checklist
+
+| Item | Status |
+|---|---|
+| Working voice agent with Conversation Relay and an LLM backend | **Blocked**: P3.9 and a live call |
+| Text description | Drafted (`docs/submission/devpost.md`) |
+| Public repo with visible license | Done (MIT detected by GitHub) |
+| Demo video under 3 minutes with an early live call | Blocked (P9.4) |
+| Phone number for judges; scenario selection by IVR or webhook | Blocked (P9.5). One scenario, so no selection menu (G6, G7) |
+| Architecture write-up | Done (`docs/architecture.md`) |
+| English | Done |
+
+## Gap backlog summary
+
+| ID | Gap | Size | Needs from the owner |
+|---|---|---|---|
+| G1 | Frequently missed rubric items in the cohort report | Small | Approval |
+| G2 | Timestamps on feedback moments | Small | Approval |
+| G3 | Latency percentiles per character | Small | Approval |
+| G4 | Per-tenant dashboard API rate limit | Small | Approval and default |
+| G5 | Alert signal for dropped calls and scoring failures | Small to medium | Where alerts go (log-based only, or a webhook) |
+| G6 | Scenario assignment to cohorts with deadlines, completion tracking, DTMF scenario menu | Large | Approval; depends on G7 |
+| G7 | Three more fictional scenarios with personas (hostile customer, supplier crisis, incident command) and a legal character | Large (content) | Approval of the fictional content |
+| G8 | Distinct voice per character | Medium | Voice choices, after checking Twilio's voice list; needs new content versions, because published personas are locked |
+| G9 | Encryption of transcripts at rest | Medium | Key management approach (env key now, vault later) |
+| G10 | Per-tenant settings: retention, scenarios, phone number to tenant mapping | Large | Approval; changes tenancy design |
+| G11 | Scenario authoring UI | Large | Approval |
+| G12 | PostgreSQL store | Large | Only if SQLite is not acceptable |
+| G13 | Trainee PIN phone access | Medium | Only if the caller-number approach is not acceptable |
+
+Deferred (EXT) by decision and not started: SSO, SCORM/xAPI, SMS or email scorecards, audio recording.

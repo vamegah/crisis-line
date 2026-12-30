@@ -11,7 +11,7 @@ Status: PHASE 9 IN REVIEW (2026-12-29). Phases 1 to 8 merged. Submission docs dr
 | Twilio Conversation Relay contract | Verified from docs (partial) | `docs/integration-evidence.md` |
 | Phase 1 voice foundation | Implemented and tested with fakes | `docs/implementation/phase-reports/phase-1.md` |
 | Phase 2 scenario engine, SQLite store, safety checks | Implemented and tested with fakes | `docs/implementation/phase-reports/phase-2.md` |
-| Tests | 412 passing (unit and integration, offline) | phase-8 report |
+| Tests | 416 passing (unit and integration, offline), gate run p11a | PR #11 |
 | Live Twilio call | Deferred to the end | decision 0002 |
 | Phase 3 personas and dialogue pipeline | Implemented and tested with a fake model; no real provider | `docs/implementation/phase-reports/phase-3.md` |
 | Phase 4 character handoffs (`end` plus `<Connect action>`) | Implemented and tested with fakes; live spike deferred | `docs/implementation/phase-reports/phase-4.md` |
@@ -20,5 +20,7 @@ Status: PHASE 9 IN REVIEW (2026-12-29). Phases 1 to 8 merged. Submission docs dr
 | Phase 7 dashboard, token sign-in, RBAC, reports, content lock | Implemented and tested offline; UI not tested in a browser | `docs/implementation/phase-reports/phase-7.md`, `docs/dashboard/README.md` |
 | Phase 8 end-to-end flow with fakes, failure tests, latency, call limits, load test | Implemented and tested offline; live call deferred | `docs/implementation/phase-reports/phase-8.md`, `docs/operations/observability.md` |
 | Phase 9 submission packaging | README, architecture, safety statement, checklist done; video, judge number, Devpost live results pending | `docs/implementation/phase-reports/phase-9.md`, `docs/submission/` |
+
+| Comparison with the project brief | 13 gaps listed (G1 to G13), none approved yet (Q11); EXT items deferred | `docs/brief-traceability.md` |
 
 Update only from actual implementation and test evidence.

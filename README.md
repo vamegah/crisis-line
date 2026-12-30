@@ -18,7 +18,7 @@ Built for the Twilio Voice AI Hackathon (Track 2) on [Twilio Conversation Relay]
 | Real dialogue model (OpenAI) | **Not built yet**: needs an API key. The server runs with an offline stand-in that speaks fixed holding lines |
 | Live phone call | **Not done yet**: waiting for Twilio credit (decision 0002) |
 
-412 automated tests, all offline. Details: [implementation status](docs/implementation-status.md) and the [phase reports](docs/implementation/phase-reports/).
+416 automated tests, all offline. Details: [implementation status](docs/implementation-status.md) and the [phase reports](docs/implementation/phase-reports/). A line-by-line comparison with the project brief, including what is not built: [brief traceability](docs/brief-traceability.md).
 
 ## How a call works
 
