@@ -6,6 +6,7 @@ import {
   type NewSessionInput,
   type PurgeCounts,
   type PurgeCutoffs,
+  type ScoreRecord,
   type SessionRecord,
   type SessionSummary,
   type Store,
@@ -31,6 +32,7 @@ export class InMemorySessionRepository implements Store {
   private readonly summaries = new Map<string, SessionSummary>(); // key: tenant|sessionId
   private readonly audit = new Map<string, AuditEntry[]>(); // key: tenant
   private readonly auditSeq = new Map<string, number>(); // key: tenant
+  private readonly scores: { tenant: string; record: ScoreRecord }[] = []; // insertion order
   private available = true;
 
   /** Test hook: simulate the store going down. */
@@ -227,16 +229,54 @@ export class InMemorySessionRepository implements Store {
     const audit = this.audit.get(ctx.tenantId) ?? [];
     const keptAudit = audit.filter((a) => a.at >= cutoffs.auditBefore);
     this.audit.set(ctx.tenantId, keptAudit);
-    return Promise.resolve({ transcriptTurns, summaries, auditEntries: audit.length - keptAudit.length });
+    const scores = this.removeScores((s) => s.tenant === ctx.tenantId && s.record.calculatedAt < cutoffs.scoresBefore);
+    return Promise.resolve({ transcriptTurns, summaries, auditEntries: audit.length - keptAudit.length, scores });
+  }
+
+  private removeScores(pred: (s: { tenant: string; record: ScoreRecord }) => boolean): number {
+    const before = this.scores.length;
+    const kept = this.scores.filter((s) => !pred(s));
+    this.scores.splice(0, this.scores.length, ...kept);
+    return before - kept.length;
+  }
+
+  appendScore(ctx: TenantContext, score: ScoreRecord): Promise<void> {
+    this.check();
+    if (this.scores.some((s) => s.tenant === ctx.tenantId && s.record.id === score.id)) {
+      return Promise.reject(new Error('duplicate score id'));
+    }
+    this.scores.push({ tenant: ctx.tenantId, record: { ...score } });
+    return Promise.resolve();
+  }
+
+  private tenantScores(ctx: TenantContext): ScoreRecord[] {
+    return this.scores.filter((s) => s.tenant === ctx.tenantId).map((s) => s.record);
+  }
+
+  listScores(ctx: TenantContext, sessionId: string): Promise<ScoreRecord[]> {
+    this.check();
+    return Promise.resolve(this.tenantScores(ctx).filter((s) => s.sessionId === sessionId).map((s) => ({ ...s })));
+  }
+
+  listScoresByTrainee(ctx: TenantContext, traineeId: string): Promise<ScoreRecord[]> {
+    this.check();
+    return Promise.resolve(this.tenantScores(ctx).filter((s) => s.traineeId === traineeId).map((s) => ({ ...s })));
+  }
+
+  getScore(ctx: TenantContext, id: string): Promise<ScoreRecord | undefined> {
+    this.check();
+    const s = this.tenantScores(ctx).find((x) => x.id === id);
+    return Promise.resolve(s ? { ...s } : undefined);
   }
 
   deleteTrainee(ctx: TenantContext, traineeId: string): Promise<TraineeDeletionCounts> {
     this.check();
-    const counts: TraineeDeletionCounts = { sessions: 0, transcriptTurns: 0, consents: 0 };
+    const counts: TraineeDeletionCounts = { sessions: 0, transcriptTurns: 0, consents: 0, scores: 0 };
     for (const [key, s] of [...this.sessions]) {
       if (s.tenantId !== ctx.tenantId || s.traineeId !== traineeId) continue;
       const sk = `${ctx.tenantId}|${s.id}`;
       counts.sessions += 1;
+      counts.scores += this.removeScores((x) => x.tenant === ctx.tenantId && x.record.sessionId === s.id);
       counts.transcriptTurns += this.transcripts.get(sk)?.length ?? 0;
       counts.consents += this.consents.get(sk)?.length ?? 0;
       this.sessions.delete(key);

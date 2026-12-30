@@ -10,6 +10,7 @@ import {
   makeConfig,
   makeLogger,
   makePersonas,
+  makeRubrics,
   makeRegistry,
   FakeDialogueModel,
   persona,
@@ -48,6 +49,7 @@ async function start(env: Record<string, string> = {}): Promise<Harness> {
     store: repo,
     registry: makeRegistry(),
     personas: makePersonas(),
+    rubrics: makeRubrics(),
     model,
   });
   await built.app.listen({ port: 0, host: '127.0.0.1' });
@@ -554,6 +556,25 @@ describe('consent, transcripts and trainees over a call (P5.1, P5.4, P5.5, AC2.5
     await waitFor(async () => (await h.repo.findById(TENANT, session?.id ?? ''))?.status === 'ENDED');
     expect(h.sink.text).not.toContain(FICTIONAL_CALLER);
     expect(h.sink.text).not.toContain(trainee?.callerKey ?? 'missing');
+  });
+
+  it('scores the session automatically when the call ends (P6.4)', async () => {
+    const h = await start();
+    const { ws, session } = await openCall(h);
+    const confirm = nextMessage(ws);
+    ws.send(JSON.stringify({ type: 'dtmf', digit: '1' }));
+    await confirm;
+    h.model.reply({ speech: 'Talk.' });
+    await say(ws, 'What would it take to give us more time?');
+    const done = closed(ws);
+    ws.close(1000);
+    await done;
+    const id = session?.id ?? '';
+    await waitFor(async () => (await h.repo.listScores(TENANT, id)).length === 1);
+    const [score] = await h.repo.listScores(TENANT, id);
+    expect(score).toMatchObject({ status: 'scored', rubricVersion: '1.0.0', reason: 'session_end', traineeId: session?.traineeId });
+    const fb = await h.built.scoring.feedback(TENANT, score?.id ?? '');
+    expect(fb?.moments).toContainEqual({ turnId: 'T1', dimension: 'open-questions', text: 'What would it take to give us more time?' });
   });
 
   it('does not link calls when no trainee key secret is configured', async () => {

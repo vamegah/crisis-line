@@ -24,6 +24,7 @@ After the training notice, the welcome greeting asks:
 | Session record, lifecycle events, scenario events (no speech) | stored | stored | no purge yet (see limits) |
 | Consent records | stored | stored | deleted with the trainee |
 | Audit log | stored | stored | `AUDIT_RETENTION_DAYS` (90) |
+| Score records (turn ids, no text) | `not_scorable` record | `scores` | `SCORE_RETENTION_DAYS` (365); deleted with the trainee |
 | Trainee (random id plus caller key) | stored when `TRAINEE_KEY_SECRET` is set | same | deleted with the trainee |
 
 Caller speech is never written to logs. The caller number is used once per call to compute the caller key and is never stored or logged.

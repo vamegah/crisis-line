@@ -58,6 +58,7 @@ const EnvSchema = z
     TRAINEE_KEY_SECRET: optionalString.pipe(z.string().min(32, 'must be at least 32 characters').optional()),
     TRANSCRIPT_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
     AUDIT_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
+    SCORE_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(365),
     /** 0 disables the scheduled purge. */
     PURGE_INTERVAL_MS: z.coerce.number().int().min(0).max(604_800_000).default(3_600_000),
     DEFAULT_SCENARIO_ID: z.string().min(1).default('harbor-freight-ransomware'),
@@ -112,7 +113,7 @@ export interface AppConfig {
   databasePath: string;
   defaultScenario: { id: string; version: string };
   traineeKeySecret: string | undefined;
-  retention: { transcriptDays: number; auditDays: number };
+  retention: { transcriptDays: number; auditDays: number; scoreDays: number };
   purgeIntervalMs: number;
 }
 
@@ -164,7 +165,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     databasePath: e.DATABASE_PATH,
     defaultScenario: { id: e.DEFAULT_SCENARIO_ID, version: e.DEFAULT_SCENARIO_VERSION },
     traineeKeySecret: e.TRAINEE_KEY_SECRET,
-    retention: { transcriptDays: e.TRANSCRIPT_RETENTION_DAYS, auditDays: e.AUDIT_RETENTION_DAYS },
+    retention: { transcriptDays: e.TRANSCRIPT_RETENTION_DAYS, auditDays: e.AUDIT_RETENTION_DAYS, scoreDays: e.SCORE_RETENTION_DAYS },
     purgeIntervalMs: e.PURGE_INTERVAL_MS,
   };
 }

@@ -92,14 +92,14 @@ Dep: Phase 4 approved. Q5 answered.
 
 Dep: Phase 5 approved.
 
-- [ ] **P6.1** Rubric schema and v1 rubric with docs in `docs/scoring/`. Req: R8.1.
-- [ ] **P6.2** Rule predicates (open question, empathy acknowledgement, unauthorized promise, and so on). Req: R8.1. Dep: P6.1.
-- [ ] **P6.3** Evidence validator. Req: R8.3, R8.4. Dep: P6.2. Security: Med.
-- [ ] **P6.4** Scorer and outcome evaluation. Req: R8.2, R8.5, R8.6, R8.8. Dep: P6.3, P2.5.
-- [ ] **P6.5** Feedback builder with transcript references. Req: R8.7. Dep: P6.4.
-- [ ] **P6.6** Score history and re-score records. Req: R8.9. Dep: P6.4, P5.1.
-- [ ] **P6.7** Determinism and bypass tests (LLM suggestion without evidence is rejected). Req: R8.2, R8.4.
-- [ ] **P6.G** Phase gate. STOP.
+- [x] **P6.1** Rubric schema and v1 rubric with docs in `docs/scoring/`. Req: R8.1.
+- [x] **P6.2** Rule predicates (open question, empathy acknowledgement, unauthorized promise, and so on). Req: R8.1. Dep: P6.1.
+- [x] **P6.3** Evidence validator. Req: R8.3, R8.4. Dep: P6.2. Security: Med.
+- [x] **P6.4** Scorer and outcome evaluation. Req: R8.2, R8.5, R8.6, R8.8. Dep: P6.3, P2.5.
+- [x] **P6.5** Feedback builder with transcript references. Req: R8.7. Dep: P6.4.
+- [x] **P6.6** Score history and re-score records. Req: R8.9. Dep: P6.4, P5.1.
+- [x] **P6.7** Determinism and bypass tests (LLM suggestion without evidence is rejected). Req: R8.2, R8.4.
+- [x] **P6.G** Phase gate. STOP. Passed 2026-12-29 on offline evidence (docs/implementation/phase-reports/phase-6.md).
 
 ## Phase 7 — Dashboard and reporting (R9)
 

@@ -4,6 +4,7 @@ import { loadPersonaDirectory } from './characters/persona.js';
 import { ConfigError, loadConfig, secretValues } from './config/env.js';
 import { createLogger } from './observability/logger.js';
 import { loadScenarioDirectory } from './scenarios/registry.js';
+import { loadRubricDirectory } from './scoring/rubric.js';
 import { SqliteStore } from './store/sqlite.js';
 
 async function main(): Promise<void> {
@@ -22,11 +23,13 @@ async function main(): Promise<void> {
   // Invalid scenario files stop startup, so a broken scenario never reaches a caller.
   const registry = loadScenarioDirectory();
   const personas = loadPersonaDirectory(registry);
+  // Invalid rubric files also stop startup.
+  const rubrics = loadRubricDirectory(registry);
   // Only the offline stand-in exists until a provider is chosen (open question Q2).
   const model = new OfflineDialogueModel();
   logger.warn('DIALOGUE_PROVIDER=offline: the character gives fixed holding lines and does not understand the caller');
   const store = new SqliteStore(config.databasePath);
-  const { app } = await buildApp({ config, logger, store, registry, personas, model });
+  const { app } = await buildApp({ config, logger, store, registry, personas, rubrics, model });
   app.addHook('onClose', (_instance, done) => {
     store.close();
     done();

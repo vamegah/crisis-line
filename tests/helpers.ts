@@ -14,6 +14,8 @@ import { InMemorySessionRepository } from '../src/store/memory.js';
 import type { Store } from '../src/store/types.js';
 import { ConsentService } from '../src/consent/service.js';
 import { TranscriptService } from '../src/memory/transcript.js';
+import { loadRubricDirectory, type RubricRegistry } from '../src/scoring/rubric.js';
+import { ScoringService } from '../src/scoring/service.js';
 
 export const DEMO_SCENARIO = { id: 'harbor-freight-ransomware', version: '1.0.0' };
 
@@ -75,6 +77,13 @@ let registryCache: ScenarioRegistry | undefined;
 export function makeRegistry(): ScenarioRegistry {
   registryCache ??= loadScenarioDirectory();
   return registryCache;
+}
+
+let rubricCache: RubricRegistry | undefined;
+/** Loads the real rubric files from rubrics/. */
+export function makeRubrics(): RubricRegistry {
+  rubricCache ??= loadRubricDirectory(makeRegistry());
+  return rubricCache;
 }
 
 export function demoScenario(): ScenarioDefinition {
@@ -204,7 +213,15 @@ export function makeStack(
     handoffs,
     transcripts,
   });
-  return { repo, sink, logger, clock, timers, sessions, scenarios, model, memory, handoffs, dialogue, transcripts, consent };
+  const scoring = new ScoringService({
+    repo,
+    scenarios: makeRegistry(),
+    rubrics: makeRubrics(),
+    clock,
+    newId: sequentialIds('score'),
+    logger,
+  });
+  return { repo, sink, logger, clock, timers, sessions, scenarios, model, memory, handoffs, dialogue, transcripts, consent, scoring };
 }
 
 export function sequentialIds(prefix = 'id'): () => string {

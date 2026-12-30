@@ -11,6 +11,7 @@ import {
   type NewSessionInput,
   type PurgeCounts,
   type PurgeCutoffs,
+  type ScoreRecord,
   type SessionRecord,
   type SessionSummary,
   type Store,
@@ -141,6 +142,31 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    // Phase 6: append-only score records (R8, AC8.9).
+    version: 3,
+    sql: `
+      CREATE TABLE scores (
+        tenant_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        trainee_id TEXT,
+        rubric_id TEXT NOT NULL,
+        rubric_version TEXT NOT NULL,
+        status TEXT NOT NULL,
+        overall_percent REAL,
+        result TEXT NOT NULL,
+        result_hash TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        supersedes TEXT,
+        correlation_id TEXT NOT NULL,
+        calculated_at TEXT NOT NULL,
+        PRIMARY KEY (tenant_id, id)
+      );
+      CREATE INDEX scores_by_session ON scores (tenant_id, session_id);
+      CREATE INDEX scores_by_trainee ON scores (tenant_id, trainee_id);
+    `,
+  },
 ];
 
 type Row = Record<string, unknown>;
@@ -189,6 +215,25 @@ function toTranscript(r: Row): TranscriptTurn {
     characterId: optStr(r, 'character_id'),
     text: str(r, 'text'),
     at: str(r, 'at'),
+  };
+}
+
+function toScore(r: Row): ScoreRecord {
+  const pct = r.overall_percent;
+  return {
+    id: str(r, 'id'),
+    sessionId: str(r, 'session_id'),
+    traineeId: optStr(r, 'trainee_id'),
+    rubricId: str(r, 'rubric_id'),
+    rubricVersion: str(r, 'rubric_version'),
+    status: str(r, 'status') as ScoreRecord['status'],
+    overallPercent: typeof pct === 'number' ? pct : undefined,
+    result: str(r, 'result'),
+    resultHash: str(r, 'result_hash'),
+    reason: str(r, 'reason') as ScoreRecord['reason'],
+    supersedes: optStr(r, 'supersedes'),
+    correlationId: str(r, 'correlation_id'),
+    calculatedAt: str(r, 'calculated_at'),
   };
 }
 
@@ -504,7 +549,13 @@ export class SqliteStore implements Store {
         const t = this.db.prepare('DELETE FROM transcript_turns WHERE tenant_id = ? AND at < ?').run(ctx.tenantId, c.transcriptsBefore);
         const s = this.db.prepare('DELETE FROM session_summaries WHERE tenant_id = ? AND at < ?').run(ctx.tenantId, c.transcriptsBefore);
         const a = this.db.prepare('DELETE FROM audit_log WHERE tenant_id = ? AND at < ?').run(ctx.tenantId, c.auditBefore);
-        return { transcriptTurns: Number(t.changes), summaries: Number(s.changes), auditEntries: Number(a.changes) };
+        const sc = this.db.prepare('DELETE FROM scores WHERE tenant_id = ? AND calculated_at < ?').run(ctx.tenantId, c.scoresBefore);
+        return {
+          transcriptTurns: Number(t.changes),
+          summaries: Number(s.changes),
+          auditEntries: Number(a.changes),
+          scores: Number(sc.changes),
+        };
       }),
     );
   }
@@ -519,8 +570,8 @@ export class SqliteStore implements Store {
             .get(ctx.tenantId, ctx.tenantId, traineeId);
           return row ? num(row, 'n') : 0;
         };
-        const counts = { transcriptTurns: count('transcript_turns'), consents: count('consents') };
-        for (const table of ['transcript_turns', 'consents', 'session_summaries', 'scenario_events', 'lifecycle_events']) {
+        const counts = { transcriptTurns: count('transcript_turns'), consents: count('consents'), scores: count('scores') };
+        for (const table of ['transcript_turns', 'consents', 'session_summaries', 'scenario_events', 'lifecycle_events', 'scores']) {
           this.db.prepare(`DELETE FROM ${table} WHERE tenant_id = ? AND session_id IN (${sub})`).run(ctx.tenantId, ctx.tenantId, traineeId);
         }
         const sessions = this.db.prepare('DELETE FROM sessions WHERE tenant_id = ? AND trainee_id = ?').run(ctx.tenantId, traineeId);
@@ -528,6 +579,47 @@ export class SqliteStore implements Store {
         return { sessions: Number(sessions.changes), ...counts };
       }),
     );
+  }
+
+  appendScore(ctx: TenantContext, s: ScoreRecord): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO scores (tenant_id, id, session_id, trainee_id, rubric_id, rubric_version, status, overall_percent, result,
+           result_hash, reason, supersedes, correlation_id, calculated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        ctx.tenantId,
+        s.id,
+        s.sessionId,
+        s.traineeId ?? null,
+        s.rubricId,
+        s.rubricVersion,
+        s.status,
+        s.overallPercent ?? null,
+        s.result,
+        s.resultHash,
+        s.reason,
+        s.supersedes ?? null,
+        s.correlationId,
+        s.calculatedAt,
+      );
+    return Promise.resolve();
+  }
+
+  listScores(ctx: TenantContext, sessionId: string): Promise<ScoreRecord[]> {
+    const rows = this.db.prepare('SELECT * FROM scores WHERE tenant_id = ? AND session_id = ? ORDER BY rowid').all(ctx.tenantId, sessionId);
+    return Promise.resolve(rows.map(toScore));
+  }
+
+  listScoresByTrainee(ctx: TenantContext, traineeId: string): Promise<ScoreRecord[]> {
+    const rows = this.db.prepare('SELECT * FROM scores WHERE tenant_id = ? AND trainee_id = ? ORDER BY rowid').all(ctx.tenantId, traineeId);
+    return Promise.resolve(rows.map(toScore));
+  }
+
+  getScore(ctx: TenantContext, id: string): Promise<ScoreRecord | undefined> {
+    const row = this.db.prepare('SELECT * FROM scores WHERE tenant_id = ? AND id = ?').get(ctx.tenantId, id);
+    return Promise.resolve(row ? toScore(row) : undefined);
   }
 
   ping(): Promise<void> {

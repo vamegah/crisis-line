@@ -84,7 +84,7 @@ describe('loadConfig (P1.2, AC1.5, AC1.9)', () => {
 describe('privacy and retention settings (P5.6, P5.7)', () => {
   it('defaults to 30 and 90 days, an hourly purge, and no trainee linking', () => {
     const c = loadConfig(base);
-    expect(c.retention).toEqual({ transcriptDays: 30, auditDays: 90 });
+    expect(c.retention).toEqual({ transcriptDays: 30, auditDays: 90, scoreDays: 365 });
     expect(c.purgeIntervalMs).toBe(3_600_000);
     expect(c.traineeKeySecret).toBeUndefined();
   });
