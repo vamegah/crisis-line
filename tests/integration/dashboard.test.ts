@@ -16,6 +16,7 @@ import {
   makePersonas,
   makeRegistry,
   makeRubrics,
+  PUBLISHED_SCENARIOS,
   sequentialIds,
   testCallSid,
   waitFor,
@@ -50,7 +51,7 @@ async function world(): Promise<World> {
     registry: makeRegistry(),
     personas: makePersonas(),
     rubrics: makeRubrics(),
-    publishedScenarios: new Set(['harbor-freight-ransomware@1.0.0', 'harbor-freight-ransomware@1.1.0']),
+    publishedScenarios: new Set(PUBLISHED_SCENARIOS),
     model,
     clock,
     newId: sequentialIds('w'),
@@ -276,8 +277,11 @@ describe('scenarios for authors (P7.3, AC9.7)', () => {
     const w = await world();
     const list = await call(w, 'GET', '/api/scenarios', w.tokens.trainer);
     expect(list.body.scenarios).toEqual([
+      expect.objectContaining({ id: 'brightline-contaminated-batch', version: '1.0.0', published: true }),
+      expect.objectContaining({ id: 'cobalt-ridge-billing-dispute', version: '1.0.0', published: true }),
       expect.objectContaining({ id: 'harbor-freight-ransomware', version: '1.0.0', published: true }),
       expect.objectContaining({ id: 'harbor-freight-ransomware', version: '1.1.0', published: true }),
+      expect.objectContaining({ id: 'kestrel-lane-outage-bridge', version: '1.0.0', published: true }),
     ]);
     expect(JSON.stringify(list.body)).not.toContain('reused VPN password');
     const full = await call(w, 'GET', '/api/scenarios/harbor-freight-ransomware/1.0.0', w.tokens.author);

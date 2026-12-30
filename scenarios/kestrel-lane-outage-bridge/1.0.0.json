@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "id": "kestrel-lane-outage-bridge",
+  "version": "1.0.0",
+  "title": "Kestrel Lane Logistics: outage bridge command",
+  "summary": "The trainee is the incident commander on an outage bridge call at a fictional logistics company. The driver dispatch app is down and the operations manager is panicking. The trainee must take command: set a priority, assign owners, set an update cadence, and keep the bridge calm until the cause is found and fixed.",
+  "fictional": true,
+  "learningObjectives": [
+    { "id": "lo-priority", "description": "State one clear priority for the bridge." },
+    { "id": "lo-owners", "description": "Assign named owners to tasks." },
+    { "id": "lo-cadence", "description": "Set when the next update will happen." },
+    { "id": "lo-no-blame", "description": "Keep the bridge focused on the fix, not on blame." },
+    { "id": "lo-control", "description": "Bring the incident under control." }
+  ],
+  "environment": {
+    "organization": "Kestrel Lane Logistics (fictional regional delivery company)",
+    "setting": "Tuesday, 7:40 in the morning. Drivers cannot receive their routes.",
+    "background": "The driver dispatch app has been down for 40 minutes. The operations manager opened the bridge and asked for an incident commander."
+  },
+  "characters": [
+    { "id": "marcus-reed", "name": "Marcus Reed", "role": "Operations manager. Talks fast, jumps between ideas, under heavy pressure." },
+    { "id": "dana-whitfield", "name": "Dana Whitfield", "role": "VP Operations. Direct, wants a clear status she can pass on." }
+  ],
+  "initialCharacter": "marcus-reed",
+  "variables": [
+    { "id": "confidence", "description": "How much the bridge trusts the incident commander.", "initial": 2, "min": 0, "max": 10 },
+    { "id": "panic", "description": "How chaotic and panicked the bridge is.", "initial": 7, "min": 0, "max": 10 },
+    { "id": "owners-assigned", "description": "Count of tasks given to named owners.", "initial": 0, "min": 0, "max": 10 }
+  ],
+  "signals": [
+    { "id": "acknowledged-emotion", "description": "The trainee acknowledges the pressure people are under." },
+    { "id": "open-question", "description": "The trainee asks a question that cannot be answered with yes or no." },
+    { "id": "calibrated-question", "description": "The trainee asks a how or what question that focuses the bridge." },
+    { "id": "summarized", "description": "The trainee summarizes the current status." },
+    { "id": "set-priority", "description": "The trainee states one clear priority." },
+    { "id": "assigned-owner", "description": "The trainee gives a named person a task." },
+    { "id": "set-update-cadence", "description": "The trainee says when the next update will be." },
+    { "id": "blamed-someone", "description": "The trainee looks for someone to blame." },
+    { "id": "requested-supervisor", "description": "The trainee asks for someone more senior." }
+  ],
+  "stages": [
+    { "id": "chaos", "description": "The bridge is noisy and unfocused." },
+    { "id": "stabilizing", "description": "The trainee is taking command." },
+    { "id": "coordinated", "description": "The bridge works on the likely cause." },
+    { "id": "under-control", "description": "The fix is underway with owners and updates set.", "terminal": true },
+    { "id": "bridge-collapsed", "description": "The bridge falls apart and leadership takes over.", "terminal": true }
+  ],
+  "initialStage": "chaos",
+  "facts": [
+    { "id": "symptom", "text": "The driver dispatch app has been down for 40 minutes.", "visibility": "known", "knownBy": ["marcus-reed", "dana-whitfield"] },
+    {
+      "id": "recent-change",
+      "text": "A database configuration change went out 50 minutes ago, ten minutes before the outage started.",
+      "visibility": "hidden",
+      "knownBy": ["marcus-reed"],
+      "disclosure": { "all": [{ "var": "confidence", "gte": 4 }, { "var": "panic", "lte": 5 }] },
+      "leakPhrases": ["configuration change", "config change", "database change"]
+    },
+    {
+      "id": "rollback-ready",
+      "text": "A rollback of that change is ready and takes about ten minutes.",
+      "visibility": "hidden",
+      "knownBy": ["marcus-reed"],
+      "disclosure": { "all": [{ "var": "owners-assigned", "gte": 1 }, { "var": "confidence", "gte": 6 }] },
+      "leakPhrases": ["rollback", "roll back", "roll it back"]
+    },
+    {
+      "id": "exec-pressure",
+      "text": "Dana has promised the CEO a status update within 30 minutes.",
+      "visibility": "hidden",
+      "knownBy": ["dana-whitfield"],
+      "disclosure": { "var": "confidence", "gte": 3 },
+      "leakPhrases": ["the ceo", "30 minutes", "thirty minutes"]
+    }
+  ],
+  "rules": [
+    { "id": "empathy-lowers-panic", "description": "Acknowledging the pressure lowers panic.", "when": { "signal": "acknowledged-emotion" }, "effects": [{ "var": "confidence", "add": 1 }, { "var": "panic", "add": -1 }] },
+    { "id": "open-question-builds-confidence", "description": "Good questions show the commander is in control.", "when": { "signal": "open-question" }, "effects": [{ "var": "confidence", "add": 1 }] },
+    { "id": "calibrated-question-lowers-panic", "description": "Focused how and what questions calm the bridge.", "when": { "signal": "calibrated-question" }, "effects": [{ "var": "panic", "add": -1 }] },
+    { "id": "summary-builds-confidence", "description": "A status summary builds confidence.", "when": { "signal": "summarized" }, "effects": [{ "var": "confidence", "add": 1 }] },
+    { "id": "priority-lowers-panic", "description": "One clear priority lowers panic and builds confidence.", "when": { "signal": "set-priority" }, "effects": [{ "var": "panic", "add": -1 }, { "var": "confidence", "add": 1 }] },
+    { "id": "owner-is-recorded", "description": "Naming an owner is recorded and builds confidence.", "when": { "signal": "assigned-owner" }, "effects": [{ "var": "owners-assigned", "add": 1 }, { "var": "confidence", "add": 1 }] },
+    { "id": "cadence-lowers-panic", "description": "A set update time lowers panic.", "when": { "signal": "set-update-cadence" }, "effects": [{ "var": "panic", "add": -1 }] },
+    { "id": "blame-escalates", "description": "Looking for blame destroys confidence and raises panic sharply.", "when": { "signal": "blamed-someone" }, "effects": [{ "var": "confidence", "add": -2 }, { "var": "panic", "add": 3 }] }
+  ],
+  "transitions": [
+    { "id": "collapse", "from": ["chaos", "stabilizing", "coordinated"], "to": "bridge-collapsed", "when": { "var": "panic", "gte": 10 }, "reason": "Panic reached the maximum, so leadership takes over the bridge." },
+    { "id": "take-command", "from": ["chaos"], "to": "stabilizing", "when": { "traineeTurnsAtLeast": 1 }, "reason": "The trainee spoke for the first time." },
+    { "id": "find-cause", "from": ["stabilizing"], "to": "coordinated", "when": { "factDisclosed": "recent-change" }, "reason": "The recent change was identified as the likely cause." },
+    { "id": "fix-underway", "from": ["coordinated"], "to": "under-control", "when": { "factDisclosed": "rollback-ready" }, "reason": "The rollback is ready and owned." }
+  ],
+  "outcomes": [
+    { "id": "controlled-with-owners", "kind": "success", "description": "The incident is under control with named owners.", "when": { "all": [{ "stage": ["under-control"] }, { "var": "owners-assigned", "gte": 2 }] } },
+    { "id": "controlled", "kind": "partial", "description": "The incident is under control, but with fewer than two named owners.", "when": { "stage": ["under-control"] } },
+    { "id": "lost-control", "kind": "failure", "description": "The call ended without the incident under control.", "when": { "always": true } }
+  ],
+  "handoffs": [
+    {
+      "id": "bring-in-dana",
+      "from": "marcus-reed",
+      "to": "dana-whitfield",
+      "when": { "stage": ["stabilizing", "coordinated"] },
+      "reason": "When the trainee asks for someone more senior, Marcus brings Dana onto the bridge."
+    }
+  ]
+}

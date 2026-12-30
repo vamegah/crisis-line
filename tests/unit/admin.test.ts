@@ -17,7 +17,7 @@ import {
 import { InMemorySessionRepository } from '../../src/store/memory.js';
 import { SqliteStore } from '../../src/store/sqlite.js';
 import type { Store } from '../../src/store/types.js';
-import { DEMO_SCENARIO, FakeClock, sequentialIds, TEST_TRAINEE_SECRET, testCallSid } from '../helpers.js';
+import { DEMO_SCENARIO, FakeClock, PUBLISHED_SCENARIOS, sequentialIds, TEST_TRAINEE_SECRET, testCallSid } from '../helpers.js';
 
 const A = { tenantId: 'tenant-a' };
 const B = { tenantId: 'tenant-b' };
@@ -203,9 +203,26 @@ describe('published content lock (P7.3, AC9.7)', () => {
   it('the repository lock matches the published files', () => {
     const lock = readLock();
     expect(verifyContentLock(lock)).toEqual([]);
-    expect(Object.keys(lock.scenarios)).toEqual(['harbor-freight-ransomware@1.0.0', 'harbor-freight-ransomware@1.1.0']);
-    expect(Object.keys(lock.personas).sort()).toEqual(['dale-pruitt.json', 'dale-pruitt@1.1.0.json', 'mara-voss.json', 'mara-voss@1.1.0.json']);
-    expect(Object.keys(lock.rubrics)).toEqual(['negotiation-core@1.0.0', 'negotiation-core@1.1.0']);
+    expect(Object.keys(lock.scenarios)).toEqual([...PUBLISHED_SCENARIOS]);
+    expect(Object.keys(lock.personas).sort()).toEqual([
+      'dale-pruitt.json',
+      'dale-pruitt@1.1.0.json',
+      'dana-whitfield.json',
+      'gus-ferreira.json',
+      'helena-cruz.json',
+      'mara-voss.json',
+      'mara-voss@1.1.0.json',
+      'marcus-reed.json',
+      'owen-marsh.json',
+      'renee-holloway.json',
+    ]);
+    expect(Object.keys(lock.rubrics)).toEqual([
+      'customer-deescalation@1.0.0',
+      'incident-command@1.0.0',
+      'negotiation-core@1.0.0',
+      'negotiation-core@1.1.0',
+      'supplier-crisis@1.0.0',
+    ]);
   });
 
   it('fails when a published scenario, persona or rubric is edited in place, but not for reformatting', () => {
@@ -232,7 +249,7 @@ describe('published content lock (P7.3, AC9.7)', () => {
     const raw = JSON.parse(readFileSync(join(dirs.scenarios, 'harbor-freight-ransomware', '1.0.0.json'), 'utf8')) as Record<string, unknown>;
     writeFileSync(join(dirs.scenarios, 'harbor-freight-ransomware', '1.1.0.json'), JSON.stringify({ ...raw, version: '1.1.0' }));
     const lock = publishScenario(readLock(dirs), 'harbor-freight-ransomware@1.1.0', dirs);
-    expect(Object.keys(lock.scenarios).sort()).toEqual(['harbor-freight-ransomware@1.0.0', 'harbor-freight-ransomware@1.1.0']);
+    expect(Object.keys(lock.scenarios).sort()).toEqual([...PUBLISHED_SCENARIOS]);
     expect(() => publishRubric(lock, 'nope@1.0.0', dirs)).toThrow(/not found/);
   });
 });

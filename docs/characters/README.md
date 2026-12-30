@@ -6,6 +6,14 @@ All characters are fictional. Persona sheets live in `characters/<character-id>.
 |---|---|---|
 | Mara Voss | Gray Tide negotiator, opens the call | Calm, clipped, cold when pushed. Warms when heard. |
 | Dale Pruitt | Gray Tide crew lead, handoff target | Blunt, loud, impatient. Talks in deals. |
+| Renee Holloway | Cobalt Ridge customer, opens the call (G7) | Fast, angry, sarcastic when brushed off. Reasonable once heard. |
+| Gus Ferreira | Co-account holder, handoff target (G7) | Calm, precise, quotes amounts. Ready to cancel. |
+| Owen Marsh | Brightline account manager, opens the call (G7) | Friendly but careful, defensive about numbers. |
+| Helena Cruz | Brightline legal counsel, "escalate to legal" target (G7) | Formal, precise, never admits fault. |
+| Marcus Reed | Kestrel Lane operations manager, opens the call (G7) | Talks fast, jumps between ideas, calms with clear tasks. |
+| Dana Whitfield | Kestrel Lane VP Operations, handoff target (G7) | Direct, brief, wants status, owners and an update time. |
+
+Scenario docs: [ransomware](../scenarios/harbor-freight-ransomware.md), [hostile customer](../scenarios/cobalt-ridge-billing-dispute.md), [supplier crisis](../scenarios/brightline-contaminated-batch.md), [incident command](../scenarios/kestrel-lane-outage-bridge.md).
 
 ## What a persona controls
 
@@ -40,7 +48,7 @@ It never gets the previous character's undisclosed secrets. Full flow and limits
 ## Current limits
 
 - The provider is chosen (OpenAI, decision 0003), but the adapter is not built yet: it needs an API key and a check against OpenAI's current docs. Until then the server runs with an offline stand-in that gives fixed holding lines and does not understand the caller. Tests use a scripted fake.
-- Voices (G8): scenario version 1.1.0 gives Mara `en-US-Neural2-F` and Dale `en-US-Neural2-D` (Google, from Twilio's voice list; `docs/integration-evidence.md`). Version 1.0.0 keeps the default voice. Persona sheets for a new scenario version live in `characters/<id>@<version>.json`, so published sheets are never edited. How the voices sound on a phone line is unverified until a live call.
+- Voices (G8): scenario version 1.1.0 gives Mara `en-US-Neural2-F` and Dale `en-US-Neural2-D` (Google, from Twilio's voice list; `docs/integration-evidence.md`). Version 1.0.0 keeps the default voice. The G7 characters have their own Google Neural2 voices: Renee C, Gus J, Owen A, Helena E, Marcus I, Dana G (all `en-US-Neural2-*`, from the same verified list). Persona sheets for a new scenario version live in `characters/<id>@<version>.json`, so published sheets are never edited. How the voices sound on a phone line is unverified until a live call.
 - Persona consistency and dialogue quality depend on the real model and cannot be verified until one is connected.
 - Leak phrases are a deterministic backstop and can reject a harmless line (for example "No extension." from Mara). The caller then hears a fallback line.
 - Conversation history is kept in memory only, at most 20 turns, and is lost on restart.

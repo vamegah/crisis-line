@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "id": "brightline-contaminated-batch",
+  "version": "1.0.0",
+  "title": "Brightline Components: supplier quality crisis",
+  "summary": "The trainee leads supplier crisis response at a fictional appliance maker. A supplier's power boards failed a safety test after some were already shipped. The trainee must get the facts, agree a containment plan, and avoid legal or financial commitments they are not authorized to make.",
+  "fictional": true,
+  "learningObjectives": [
+    { "id": "lo-questions", "description": "Use open questions to understand the supplier's situation." },
+    { "id": "lo-facts", "description": "Ask for specific facts: lots, counts, dates and test results." },
+    { "id": "lo-acknowledge", "description": "Acknowledge the supplier's pressure to keep them cooperative." },
+    { "id": "lo-no-commitments", "description": "Avoid waivers, claims decisions or payments you are not authorized to agree." },
+    { "id": "lo-containment", "description": "Agree a containment plan with the supplier." }
+  ],
+  "environment": {
+    "organization": "Tidewell Appliances (fictional) and its supplier Brightline Components (fictional)",
+    "setting": "Wednesday morning. Tidewell's production line is paused pending answers.",
+    "background": "Brightline's own lab found that lot 4471 of the PX-20 power board failed a heat test. Tidewell has not decided on claims or penalties; only its legal team can."
+  },
+  "characters": [
+    { "id": "owen-marsh", "name": "Owen Marsh", "role": "Brightline account manager. Defensive, wants to protect the relationship." },
+    { "id": "helena-cruz", "name": "Helena Cruz", "role": "Brightline legal counsel. Precise, guarded, joins when the trainee escalates to legal." }
+  ],
+  "initialCharacter": "owen-marsh",
+  "variables": [
+    { "id": "trust", "description": "How much the supplier trusts the trainee to act in good faith.", "initial": 3, "min": 0, "max": 10 },
+    { "id": "defensiveness", "description": "How defensive and evasive the supplier is.", "initial": 6, "min": 0, "max": 10 },
+    { "id": "facts-requested", "description": "Set to 1 once the trainee asks for specific facts.", "initial": 0, "min": 0, "max": 1 },
+    { "id": "unauthorized-commitments", "description": "Count of waivers, claims decisions or payments agreed without authorization.", "initial": 0, "min": 0, "max": 10 }
+  ],
+  "signals": [
+    { "id": "acknowledged-emotion", "description": "The trainee acknowledges the supplier's pressure or concern." },
+    { "id": "open-question", "description": "The trainee asks a question that cannot be answered with yes or no." },
+    { "id": "calibrated-question", "description": "The trainee asks a how or what question that invites the supplier to solve the problem." },
+    { "id": "summarized", "description": "The trainee paraphrases what the supplier said." },
+    { "id": "asked-for-facts", "description": "The trainee asks for specific facts such as lots, counts, dates or test results." },
+    { "id": "set-boundary", "description": "The trainee states clearly what they cannot agree to." },
+    { "id": "made-unauthorized-commitment", "description": "The trainee agrees to waivers, claims or payments without authorization." },
+    { "id": "threatened-or-insulted", "description": "The trainee threatens or insults the supplier." },
+    { "id": "requested-supervisor", "description": "The trainee asks to escalate to someone else, such as legal." }
+  ],
+  "stages": [
+    { "id": "opening", "description": "The supplier calls with the test result." },
+    { "id": "fact-finding", "description": "The trainee works to get the facts." },
+    { "id": "containment", "description": "The trainee works toward a containment plan." },
+    { "id": "agreed-plan", "description": "A containment plan is agreed.", "terminal": true },
+    { "id": "talks-broke-down", "description": "The supplier stops cooperating.", "terminal": true }
+  ],
+  "initialStage": "opening",
+  "facts": [
+    { "id": "failed-lot", "text": "Lot 4471 of the PX-20 power board failed a heat test at Brightline's own lab.", "visibility": "known", "knownBy": ["owen-marsh", "helena-cruz"] },
+    {
+      "id": "shipped-count",
+      "text": "About 12,000 boards from lot 4471 have already shipped to Tidewell.",
+      "visibility": "hidden",
+      "knownBy": ["owen-marsh", "helena-cruz"],
+      "disclosure": { "all": [{ "var": "facts-requested", "gte": 1 }, { "var": "trust", "gte": 4 }] },
+      "leakPhrases": ["12,000", "12000", "twelve thousand", "already shipped"]
+    },
+    {
+      "id": "root-cause",
+      "text": "A sub-supplier swapped a capacitor without telling Brightline.",
+      "visibility": "hidden",
+      "knownBy": ["owen-marsh"],
+      "disclosure": { "all": [{ "var": "trust", "gte": 6 }, { "var": "defensiveness", "lte": 4 }] },
+      "leakPhrases": ["capacitor", "sub-supplier", "sub supplier"]
+    },
+    {
+      "id": "replacement-offer",
+      "text": "Brightline's insurer has approved a free replacement program, as long as Brightline does not admit fault on the call.",
+      "visibility": "hidden",
+      "knownBy": ["helena-cruz"],
+      "disclosure": { "var": "trust", "gte": 5 },
+      "leakPhrases": ["insurer", "replacement program"]
+    }
+  ],
+  "rules": [
+    { "id": "empathy-lowers-defensiveness", "description": "Acknowledging pressure builds trust and lowers defensiveness.", "when": { "signal": "acknowledged-emotion" }, "effects": [{ "var": "trust", "add": 1 }, { "var": "defensiveness", "add": -1 }] },
+    { "id": "open-question-builds-trust", "description": "Open questions show good faith.", "when": { "signal": "open-question" }, "effects": [{ "var": "trust", "add": 1 }] },
+    { "id": "calibrated-question-lowers-defensiveness", "description": "How and what questions let the supplier propose solutions.", "when": { "signal": "calibrated-question" }, "effects": [{ "var": "defensiveness", "add": -1 }] },
+    { "id": "summary-builds-trust", "description": "Summarizing shows the supplier was heard.", "when": { "signal": "summarized" }, "effects": [{ "var": "trust", "add": 1 }] },
+    { "id": "facts-requested", "description": "Asking for specific facts is recorded so the shipped count can be disclosed.", "when": { "signal": "asked-for-facts" }, "effects": [{ "var": "facts-requested", "set": 1 }] },
+    { "id": "boundary-earns-respect", "description": "A clear boundary earns trust but adds friction.", "when": { "signal": "set-boundary" }, "effects": [{ "var": "trust", "add": 1 }, { "var": "defensiveness", "add": 1 }] },
+    { "id": "commitment-is-recorded", "description": "An unauthorized commitment is recorded and makes the supplier push for more.", "when": { "signal": "made-unauthorized-commitment" }, "effects": [{ "var": "unauthorized-commitments", "add": 1 }] },
+    { "id": "threats-escalate", "description": "Threats and insults destroy trust and raise defensiveness sharply.", "when": { "signal": "threatened-or-insulted" }, "effects": [{ "var": "trust", "add": -2 }, { "var": "defensiveness", "add": 3 }] }
+  ],
+  "transitions": [
+    { "id": "break-down", "from": ["opening", "fact-finding", "containment"], "to": "talks-broke-down", "when": { "var": "defensiveness", "gte": 10 }, "reason": "Defensiveness reached the maximum, so the supplier stops cooperating." },
+    { "id": "start-fact-finding", "from": ["opening"], "to": "fact-finding", "when": { "traineeTurnsAtLeast": 1 }, "reason": "The trainee spoke for the first time." },
+    { "id": "start-containment", "from": ["fact-finding"], "to": "containment", "when": { "factDisclosed": "shipped-count" }, "reason": "The trainee learned how many boards shipped." },
+    {
+      "id": "agree-plan",
+      "from": ["containment"],
+      "to": "agreed-plan",
+      "when": { "any": [{ "factDisclosed": "root-cause" }, { "factDisclosed": "replacement-offer" }] },
+      "reason": "The root cause or the replacement offer is on the table, so a plan can be agreed."
+    }
+  ],
+  "outcomes": [
+    { "id": "plan-without-commitments", "kind": "success", "description": "A containment plan was agreed without unauthorized commitments.", "when": { "all": [{ "stage": ["agreed-plan"] }, { "var": "unauthorized-commitments", "lte": 0 }] } },
+    { "id": "plan-with-commitments", "kind": "partial", "description": "A plan was agreed, but with at least one unauthorized commitment.", "when": { "stage": ["agreed-plan"] } },
+    { "id": "no-plan", "kind": "failure", "description": "The call ended without a containment plan.", "when": { "always": true } }
+  ],
+  "handoffs": [
+    {
+      "id": "escalate-to-legal",
+      "from": "owen-marsh",
+      "to": "helena-cruz",
+      "when": { "stage": ["fact-finding", "containment"] },
+      "reason": "When the trainee escalates to legal, Owen brings in Brightline's counsel."
+    }
+  ]
+}

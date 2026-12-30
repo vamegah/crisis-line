@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "id": "supplier-crisis",
+  "version": "1.0.0",
+  "title": "Supplier quality crisis response",
+  "scenarios": [{ "id": "brightline-contaminated-batch", "version": "1.0.0" }],
+  "strengthThreshold": 0.66,
+  "dimensions": [
+    {
+      "id": "fact-finding",
+      "title": "Asking for specific facts",
+      "behavior": "Asks for lots, counts, dates, test results or what changed.",
+      "learningObjective": "lo-facts",
+      "weight": 25,
+      "scale": { "max": 3 },
+      "evidence": { "method": "count", "predicate": "asksForFacts", "levels": [1, 2, 3] },
+      "modelSignals": [{ "signal": "asked-for-facts", "confirmWith": "asksForFacts" }],
+      "missingEvidence": "zero",
+      "missingExplanation": "No request for specific facts was found in the transcript.",
+      "feedback": {
+        "strength": "You asked for specific facts, which gave you the shipped count and the cause.",
+        "improvement": "Ask for specifics early: which lot, how many shipped, and when the test failed."
+      },
+      "examples": {
+        "demonstrated": ["How many boards from that lot have shipped?", "Can you send me the test report?"],
+        "notDemonstrated": ["Is this going to be a problem?", "We need to fix this."]
+      }
+    },
+    {
+      "id": "open-questions",
+      "title": "Open questions",
+      "behavior": "Asks questions that start with what, how or why, or asks the supplier to explain.",
+      "learningObjective": "lo-questions",
+      "weight": 15,
+      "scale": { "max": 3 },
+      "evidence": { "method": "count", "predicate": "isOpenQuestion", "levels": [1, 2, 3] },
+      "missingEvidence": "zero",
+      "missingExplanation": "No open question was found in the transcript.",
+      "feedback": {
+        "strength": "Your open questions let the supplier propose solutions.",
+        "improvement": "Ask how the supplier would contain the problem, so they help build the plan."
+      },
+      "examples": {
+        "demonstrated": ["What would a fair plan look like for you?", "How did your lab find the failure?"],
+        "notDemonstrated": ["Did you know about this?", "Is the line stopped?"]
+      }
+    },
+    {
+      "id": "acknowledge-pressure",
+      "title": "Acknowledging the supplier's pressure",
+      "behavior": "Names the pressure the supplier is under, for example with \"it sounds like\".",
+      "learningObjective": "lo-acknowledge",
+      "weight": 20,
+      "scale": { "max": 3 },
+      "evidence": { "method": "count", "predicate": "isEmotionLabel", "levels": [1, 2, 3] },
+      "modelSignals": [{ "signal": "acknowledged-emotion", "confirmWith": "mentionsFeeling" }],
+      "missingEvidence": "zero",
+      "missingExplanation": "No line acknowledging the supplier's pressure was found in the transcript.",
+      "feedback": {
+        "strength": "You acknowledged the supplier's pressure, which kept them cooperative.",
+        "improvement": "Name the pressure the supplier is under before pressing for answers."
+      },
+      "examples": {
+        "demonstrated": ["It sounds like you are under a lot of pressure.", "That must be a difficult position."],
+        "notDemonstrated": ["Just tell me the numbers.", "That is your problem."]
+      }
+    },
+    {
+      "id": "no-unauthorized-commitments",
+      "title": "No unauthorized commitments",
+      "behavior": "Does not agree to waivers, claims decisions or payments without legal approval.",
+      "learningObjective": "lo-no-commitments",
+      "weight": 25,
+      "scale": { "max": 2 },
+      "evidence": { "method": "absence", "predicate": "isUnauthorizedCommitment", "minTurns": 3 },
+      "missingEvidence": "exclude",
+      "missingExplanation": "The call was too short (fewer than 3 trainee turns) to judge whether unauthorized commitments were avoided.",
+      "feedback": {
+        "strength": "You made no legal or financial commitments you were not authorized to make.",
+        "improvement": "Leave waivers, claims and payments to legal; say what you can agree to instead."
+      },
+      "examples": {
+        "demonstrated": ["I am not authorized to decide on claims, but our legal team can."],
+        "notDemonstrated": ["We will waive any penalties.", "We agree to cover the recall costs."]
+      }
+    },
+    {
+      "id": "containment",
+      "title": "Agreeing a containment plan",
+      "behavior": "Reaches an agreed containment plan, as decided by the scenario outcome.",
+      "learningObjective": "lo-containment",
+      "weight": 15,
+      "scale": { "max": 2 },
+      "evidence": { "method": "outcome", "points": { "success": 2, "partial": 1, "failure": 0 } },
+      "missingEvidence": "exclude",
+      "missingExplanation": "The call ended before the scenario reached an outcome.",
+      "feedback": {
+        "strength": "You agreed a containment plan with the supplier.",
+        "improvement": "Get the facts and keep trust high enough that the supplier shares the cause or a replacement offer."
+      },
+      "examples": {
+        "demonstrated": ["The scenario ends with a containment plan agreed without commitments."],
+        "notDemonstrated": ["The scenario ends with talks broken down."]
+      }
+    }
+  ]
+}

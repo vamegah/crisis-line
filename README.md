@@ -12,13 +12,14 @@ Built for the Twilio Voice AI Hackathon (Track 2) on [Twilio Conversation Relay]
 |---|---|
 | Voice webhook, Conversation Relay WebSocket, signatures, session lifecycle | Implemented, tested offline |
 | Scenario engine, two characters (Mara Voss, Dale Pruitt), handoff between them | Implemented, tested offline |
+| Three more scenarios (hostile customer, supplier crisis with a legal handoff, incident command), each with two characters and its own rubric | Implemented, tested offline; not reachable by phone until the scenario menu (G6) |
 | Safety checks, consent, redacted transcripts, retention, trainee deletion | Implemented, tested offline |
 | Deterministic scoring, feedback, trainer dashboard with role-based access | Implemented, tested offline |
 | Call limits, latency metrics, load test | Implemented; load test measured locally |
 | Real dialogue model (OpenAI) | **Not built yet**: needs an API key. The server runs with an offline stand-in that speaks fixed holding lines |
 | Live phone call | **Not done yet**: waiting for Twilio credit (decision 0002) |
 
-416 automated tests, all offline. Details: [implementation status](docs/implementation-status.md) and the [phase reports](docs/implementation/phase-reports/). A line-by-line comparison with the project brief, including what is not built: [brief traceability](docs/brief-traceability.md).
+473 automated tests, all offline. Details: [implementation status](docs/implementation-status.md) and the [phase reports](docs/implementation/phase-reports/). A line-by-line comparison with the project brief, including what is not built: [brief traceability](docs/brief-traceability.md).
 
 ## How a call works
 
@@ -29,7 +30,7 @@ Built for the Twilio Voice AI Hackathon (Track 2) on [Twilio Conversation Relay]
 5. Saying "stop simulation" ends the call. An emergency phrase stops the fiction and points to real help.
 6. When the call ends, a rubric scores it. Every score item cites transcript turns. Trainers see the transcript, timeline, handoffs, score and feedback.
 
-Read more: [Architecture](docs/architecture.md) · [Scenario](docs/scenarios/harbor-freight-ransomware.md) · [Characters](docs/characters/README.md) · [Scoring](docs/scoring/README.md) · [Privacy](docs/privacy/README.md) · [Dashboard](docs/dashboard/README.md) · [Safety checks](docs/safety/safety-checks.md) · [Operations](docs/operations/observability.md)
+Read more: [Architecture](docs/architecture.md) · Scenarios: [ransomware](docs/scenarios/harbor-freight-ransomware.md), [hostile customer](docs/scenarios/cobalt-ridge-billing-dispute.md), [supplier crisis](docs/scenarios/brightline-contaminated-batch.md), [incident command](docs/scenarios/kestrel-lane-outage-bridge.md) · [Characters](docs/characters/README.md) · [Scoring](docs/scoring/README.md) · [Privacy](docs/privacy/README.md) · [Dashboard](docs/dashboard/README.md) · [Safety checks](docs/safety/safety-checks.md) · [Operations](docs/operations/observability.md)
 
 ## Quick start
 

@@ -16,6 +16,20 @@ Applies to `harbor-freight-ransomware@1.0.0`. Weights add up to 100.
 
 A dimension at or above 66 percent of its maximum is a strength and achieves its learning objective.
 
+Version 1.1.0 has the same dimensions and applies to `harbor-freight-ransomware@1.1.0` (G8).
+
+## Rubrics for the G7 scenarios
+
+Each new scenario has its own rubric; the dimension tables are in the scenario docs.
+
+| Rubric | Scenario | Doc |
+|---|---|---|
+| `customer-deescalation@1.0.0` | `cobalt-ridge-billing-dispute@1.0.0` | [hostile customer](../scenarios/cobalt-ridge-billing-dispute.md) |
+| `supplier-crisis@1.0.0` | `brightline-contaminated-batch@1.0.0` | [supplier crisis](../scenarios/brightline-contaminated-batch.md) |
+| `incident-command@1.0.0` | `kestrel-lane-outage-bridge@1.0.0` | [incident command](../scenarios/kestrel-lane-outage-bridge.md) |
+
+New predicates (phrase lists in `src/scoring/predicates.ts`): `isApology`, `isUnauthorizedOffer`, `asksForFacts`, `isUnauthorizedCommitment`, `setsPriority`, `assignsOwner`, `setsUpdateCadence`, `isBlame`. Existing predicates were not changed, so published rubric versions keep scoring the same evidence the same way. A test checks every rubric's examples against its predicates.
+
 Overall score: sum of `weight x score / max` over the counted dimensions, as a percentage of their weights, rounded to one decimal.
 
 ## Evidence
