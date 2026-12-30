@@ -23,6 +23,8 @@ Every page and API response carries the label SIMULATION. The data is from train
 | Validate a draft scenario | no | no | yes | yes |
 | Delete a trainee | no | no | no | yes |
 | Read the audit log | no | no | no | yes |
+| Create a scenario assignment (G6) | no | own cohorts | no | any cohort |
+| List assignments with completion (G6) | own progress | own cohorts | no | all |
 
 The role check runs before each handler (403 when denied). Session data is then filtered by trainee: a session outside the caller's scope returns 404, the same as one that does not exist. Calls not linked to a trainee are visible to Tenant Admins only.
 
@@ -75,8 +77,18 @@ Scenario, persona and rubric files stay in git. `content.lock.json` holds a hash
 | `POST /api/scenarios/validate` | scenarios.validate (body up to 256 KB) |
 | `DELETE /api/trainees/:traineeId` | trainees.delete |
 | `GET /api/audit` | audit.read |
+| `POST /api/assignments` | assignments.create; body `{ cohortId, scenario: "id@version", dueAt }` |
+| `GET /api/assignments` | assignments.read |
 
-Responses are `no-store`. Requests are rate limited per client IP (`DASHBOARD_RATE_LIMIT_PER_MINUTE`, default 120) and per tenant (`DASHBOARD_TENANT_RATE_LIMIT_PER_MINUTE`, default 600).
+Responses are `no-store`.
+
+## Assignments (G6, decision 0010)
+
+- A Trainer assigns a published scenario version to a cohort they belong to, with a deadline in the future and at most 365 days away. A Tenant Admin can assign to any cohort of the tenant. The cohort and tenant come from the server, never from the request; a cohort outside the caller's scope returns 404.
+- Repeating the same cohort, scenario version and deadline returns the existing assignment (200, `created: false`). Each new assignment writes an `assignment.created` audit entry.
+- A trainee has completed an assignment when one of their sessions on that version reached a scenario outcome (success, partial or failure) and ended by the deadline. This is worked out when read.
+- On the phone, a trainee with exactly one open, not yet completed assignment skips the scenario menu and starts that scenario. The trainee must be identified, by PIN or caller number.
+- The dashboard has an Assignments view with a create form (cohort id, scenario, due time). Cohort ids come from the CLI; there is no cohort list in the API yet. Requests are rate limited per client IP (`DASHBOARD_RATE_LIMIT_PER_MINUTE`, default 120) and per tenant (`DASHBOARD_TENANT_RATE_LIMIT_PER_MINUTE`, default 600).
 
 ## Page security
 

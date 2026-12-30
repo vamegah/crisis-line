@@ -3,7 +3,18 @@ import { parseArgs } from 'node:util';
 import { generateKey } from '../privacy/encryption.js';
 import { publishRubric, publishScenario, readLock, verifyContentLock, writeLock } from '../scenarios/content-lock.js';
 import { SqliteStore } from '../store/sqlite.js';
-import { addToCohort, createCohort, createUser, linkTrainee, newUserToken, parseRole, revokeToken, type AdminContext } from './commands.js';
+import {
+  addToCohort,
+  clearPin,
+  createCohort,
+  createUser,
+  linkTrainee,
+  newUserToken,
+  parseRole,
+  revokeToken,
+  setPin,
+  type AdminContext,
+} from './commands.js';
 
 /**
  * Admin command line (decision 0006). Usage: `npm run admin -- <command> [options]`.
@@ -18,6 +29,8 @@ const HELP = `Commands:
   link-trainee --user <userId> --phone <+E164>
   create-cohort --name <text>
   add-to-cohort --cohort <cohortId> (--trainer <userId> | --trainee-user <userId> | --trainee <traineeId>)
+  set-pin (--trainee <traineeId> | --trainee-user <userId>)   prints a new 8-digit phone PIN once
+  clear-pin --trainee <traineeId>
   publish --scenario <id@version> | --rubric <id@version>
   verify-content
   generate-key                    prints a new random TRANSCRIPT_ENCRYPTION_KEY value
@@ -105,6 +118,14 @@ async function main(argv: string[]): Promise<number> {
         else out(await addToCohort(a, { cohortId, traineeId: need(values.trainee, 'trainer, --trainee-user or --trainee') }));
         return 0;
       }
+      case 'set-pin':
+        // Printed once for the operator to give to the trainee; only a hash is stored.
+        if (values['trainee-user'] !== undefined) out(await setPin(a, { traineeUserId: values['trainee-user'] }));
+        else out(await setPin(a, { traineeId: need(values.trainee, 'trainee or --trainee-user') }));
+        return 0;
+      case 'clear-pin':
+        out({ cleared: await clearPin(a, need(values.trainee, 'trainee')) });
+        return 0;
       default:
         process.stdout.write(HELP);
         return command === undefined || command === 'help' ? 0 : 1;

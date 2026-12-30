@@ -75,9 +75,16 @@ From the `<ConversationRelay>` TwiML reference, attribute table (accessed 2026-1
 
 UNVERIFIED until a live call: whether a key pressed while the non-interruptible welcome greeting is still playing is delivered or dropped. If it is dropped, the caller can press again or answer by voice.
 
-### `<Gather>` (for the phone menu and PIN, gaps G6 and G13; not used yet)
+### `<Gather>` (phone menu and PIN, gaps G6 and G13; used since decision 0010)
 
 From https://www.twilio.com/docs/voice/twiml/gather (accessed 2026-12-30): attributes `action` (URL; Twilio requests it when input was received and continues with the returned TwiML), `method` (default `POST`), `input` (`dtmf`, `speech`, `dtmf speech`; default `dtmf`), `numDigits`, `finishOnKey` (default `#`), `timeout` (seconds, default 5; starts after nested verbs finish), `actionOnEmptyResult` (default `false`). The action request carries the standard call parameters plus `Digits` for key presses (`SpeechResult` and `Confidence` for speech). Nested verbs allowed: `<Say>`, `<Play>`, `<Pause>`. With no input and `actionOnEmptyResult=false`, the document continues after `<Gather>`. UNVERIFIED until a live call: that the action request carries `X-Twilio-Signature` like other TwiML requests.
+
+Rechecked 2026-12-30 for G6/G13:
+- https://www.twilio.com/docs/voice/twiml/gather: `actionOnEmptyResult="true"` "requires `<Gather>` to send a webhook ... regardless of whether input is received"; with `finishOnKey="#"`, Twilio "submits `Digits=1234`" and "the request doesn't include the `#`".
+- https://www.twilio.com/docs/voice/twiml: "The interpreter starts at the top of your TwiML document and executes instructions (verbs) in order from top to bottom", so a `<Say>` before `<Gather>` plays fully first. A verb's `action` passes control to the returned document.
+- https://www.twilio.com/docs/usage/webhooks/webhooks-security: Twilio signs webhook requests with `X-Twilio-Signature` over the URL and all request parameters; its example parameter set includes `Digits`. This is documentation, not yet observed on a live `<Gather>` action.
+
+Used as: `<Say>notice</Say><Gather input="dtmf" action="<absolute URL>?attempt=N" method="POST" numDigits="8|1" finishOnKey="#" timeout="6|5" actionOnEmptyResult="true"><Say>prompt</Say></Gather>`. The `attempt` query string is part of the signed URL.
 
 ### Voices per character (G8)
 

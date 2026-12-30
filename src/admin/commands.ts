@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+import { issuePin } from '../privacy/pin.js';
 import { callerKey } from '../privacy/trainee-key.js';
 import { ROLES, type Role, type Store, type TenantContext } from '../store/types.js';
 import { issueToken } from './auth.js';
@@ -62,6 +64,42 @@ export async function linkTrainee(a: AdminContext, input: { userId: string; phon
   await a.store.setUserTrainee(a.tenant, user.id, trainee.id);
   await audit(a, 'user.linked_trainee', `user:${user.id}`, { traineeId: trainee.id });
   return { userId: user.id, traineeId: trainee.id };
+}
+
+/**
+ * G13: creates or replaces a trainee's phone PIN and returns the 8 digits once. Target is a
+ * trainee id, or a trainee user. A trainee user not yet linked to a phone gets a new trainee
+ * record whose caller key is random, so it can never match a phone number.
+ */
+export async function setPin(a: AdminContext, input: { traineeId: string } | { traineeUserId: string }) {
+  let traineeId: string;
+  if ('traineeId' in input) {
+    if (!(await a.store.findTrainee(a.tenant, input.traineeId))) throw new Error('unknown trainee');
+    traineeId = input.traineeId;
+  } else {
+    const user = await a.store.findUser(a.tenant, input.traineeUserId);
+    if (user?.role !== 'trainee') throw new Error('user must exist and have the trainee role');
+    if (user.traineeId !== undefined) traineeId = user.traineeId;
+    else {
+      const trainee = await a.store.getOrCreateTrainee(a.tenant, {
+        callerKey: `nophone-${randomBytes(16).toString('hex')}`,
+        newId: `trainee-${a.newId()}`,
+        now: a.now().toISOString(),
+      });
+      await a.store.setUserTrainee(a.tenant, user.id, trainee.id);
+      await audit(a, 'user.linked_trainee', `user:${user.id}`, { traineeId: trainee.id, method: 'pin' });
+      traineeId = trainee.id;
+    }
+  }
+  const pin = await issuePin(a.store, a.tenant, traineeId, a.now());
+  await audit(a, 'pin.set', `trainee:${traineeId}`);
+  return { traineeId, pin };
+}
+
+export async function clearPin(a: AdminContext, traineeId: string): Promise<boolean> {
+  const ok = await a.store.deleteTraineePin(a.tenant, traineeId);
+  if (ok) await audit(a, 'pin.cleared', `trainee:${traineeId}`);
+  return ok;
 }
 
 export async function createCohort(a: AdminContext, name: string) {

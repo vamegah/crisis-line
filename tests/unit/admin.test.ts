@@ -80,8 +80,11 @@ describe('tokens (P7.1)', () => {
 
 describe('role permissions (P7.1, AC9.4)', () => {
   it('matches the approved matrix', () => {
-    expect(ROLE_PERMISSIONS.trainee).toEqual(['sessions.read', 'reports.trainee']);
+    expect(ROLE_PERMISSIONS.trainee).toEqual(['sessions.read', 'reports.trainee', 'assignments.read']);
     expect(ROLE_PERMISSIONS.scenario_author).not.toContain('sessions.read');
+    // G6: trainees read their own assignments; only trainers and admins create them.
+    expect(ROLE_PERMISSIONS.trainee).not.toContain('assignments.create');
+    expect(ROLE_PERMISSIONS.scenario_author.filter((x) => x.startsWith('assignments.'))).toEqual([]);
     expect(ROLE_PERMISSIONS.trainer).not.toContain('scenarios.read');
     expect(ROLE_PERMISSIONS.trainer).not.toContain('trainees.delete');
     const p = { tenant: A, userId: 'u', role: 'trainee' as const, traineeId: 't' };

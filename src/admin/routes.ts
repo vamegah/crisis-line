@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Logger } from 'pino';
 import { z } from 'zod';
+import type { AssignmentService } from '../assignments/service.js';
 import type { AlertRecord } from '../observability/alerts.js';
 import type { Metrics } from '../observability/metrics.js';
 import type { RetentionService } from '../privacy/retention.js';
@@ -28,6 +29,7 @@ export interface DashboardApiDeps {
   scenarios: ScenarioRegistry;
   /** `id@version` keys of published scenario versions (content lock). */
   publishedScenarios: ReadonlySet<string>;
+  assignments: AssignmentService;
   rateLimiter: FixedWindowRateLimiter;
   /** Keyed by tenant id, checked after authentication (G4). */
   tenantRateLimiter: FixedWindowRateLimiter;
@@ -38,6 +40,11 @@ export interface DashboardApiDeps {
 }
 
 const IdParam = z.string().regex(/^[A-Za-z0-9._@-]{1,120}$/);
+const AssignmentBody = z.strictObject({
+  cohortId: z.string().regex(/^[A-Za-z0-9._-]{1,120}$/),
+  scenario: z.string().regex(/^[a-z0-9-]{1,80}@\d+\.\d+\.\d+$/, 'must be id@version'),
+  dueAt: z.iso.datetime({ offset: true }),
+});
 const VersionParam = z.string().regex(/^\d+\.\d+\.\d+$/);
 
 /**
@@ -176,6 +183,24 @@ export function registerDashboardApi(app: FastifyInstance, deps: DashboardApiDep
         const r = await deps.retention.deleteTrainee(p.tenant, id, `user:${p.userId}`, req.id);
         if (!r.deleted) return send(reply, r.reason === 'not_found' ? 404 : 409, { error: r.reason });
         return send(reply, 200, { deleted: true, counts: r.counts });
+      });
+
+      api.post('/assignments', { preHandler: guard('assignments.create') }, async (req, reply) => {
+        const p = principalOf(req);
+        const body = AssignmentBody.safeParse(req.body);
+        if (!body.success) {
+          return send(reply, 400, { error: 'invalid', issues: body.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`) });
+        }
+        const [scenarioId = '', scenarioVersion = ''] = body.data.scenario.split('@');
+        const r = await deps.assignments.create(p, { cohortId: body.data.cohortId, scenarioId, scenarioVersion, dueAt: new Date(body.data.dueAt) });
+        if (!r.ok) return r.error === 'not_found' ? send(reply, 404, { error: 'not_found' }) : send(reply, 400, { error: 'invalid', issues: r.issues });
+        // A repeat of the same assignment returns the existing one (idempotent).
+        return send(reply, r.created ? 201 : 200, { assignment: r.assignment, created: r.created });
+      });
+
+      api.get('/assignments', { preHandler: guard('assignments.read') }, async (req, reply) => {
+        const p = principalOf(req);
+        return send(reply, 200, { assignments: await deps.assignments.list(p) });
       });
 
       api.get('/metrics', { preHandler: guard('metrics.read') }, async (_req, reply) =>

@@ -55,6 +55,37 @@ export function buildConversationRelayTwiml(input: RelayTwimlInput): string {
   );
 }
 
+export interface GatherTwimlInput {
+  /** Spoken before the <Gather>, so a key press cannot cut it off (the training notice). */
+  sayBefore: readonly string[];
+  /** Spoken inside the <Gather>; the caller may press keys while it plays. */
+  prompt: string;
+  /** Absolute action URL. */
+  action: string;
+  numDigits: number;
+  timeoutSeconds: number;
+}
+
+/**
+ * Key-press step for the PIN and the scenario menu (G6, G13). Attributes from
+ * https://www.twilio.com/docs/voice/twiml/gather (accessed 2026-12-30): `input="dtmf"`,
+ * `actionOnEmptyResult="true"` so Twilio requests the action URL even with no input, and
+ * `finishOnKey="#"`. Twilio sends the keys as `Digits`, without the `#`.
+ */
+export function buildGatherTwiml(input: GatherTwimlInput): string {
+  const says = input.sayBefore.map((t) => `<Say>${escapeXmlAttr(t)}</Say>`).join('');
+  const attrs = [
+    `input="dtmf"`,
+    `action="${escapeXmlAttr(input.action)}"`,
+    `method="POST"`,
+    `numDigits="${String(input.numDigits)}"`,
+    `finishOnKey="#"`,
+    `timeout="${String(input.timeoutSeconds)}"`,
+    `actionOnEmptyResult="true"`,
+  ].join(' ');
+  return `<?xml version="1.0" encoding="UTF-8"?><Response>${says}<Gather ${attrs}><Say>${escapeXmlAttr(input.prompt)}</Say></Gather></Response>`;
+}
+
 /** Ends the call, optionally after a spoken message. */
 export function buildHangupTwiml(message?: string): string {
   const say = message === undefined ? '' : `<Say>${escapeXmlAttr(message)}</Say>`;

@@ -22,7 +22,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Hidden agenda, dynamic reaction model | Built | Hidden facts with disclosure rules; trust and tension rules; transitions |
 | Records the session | Different by decision | Transcript only, with consent; no audio (decision 0001, Q5) |
 | Scores on negotiation frameworks | Built | Rubric v1: empathy, calibrated questions, verification, promises, time |
-| Trainer dashboard: cohort management and analytics | Partial | Dashboard and cohort reports built, including missed rubric items (G1, done); cohorts managed through the CLI. Scenario assignment: **G6** |
+| Trainer dashboard: cohort management and analytics | Partial | Dashboard and cohort reports built, including missed rubric items (G1, done); scenario assignments with completion (G6, done); cohorts themselves are still managed through the CLI |
 
 ## 3. Personas
 
@@ -30,7 +30,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 |---|---|---|
 | Trainee: realistic 15-minute negotiation | Built, Blocked for LLM | 20-minute cap; realism needs the model |
 | Trainee: receives a scorecard | Partial | Score and feedback in the dashboard (Trainee role sees own). SMS or email: Deferred (EXT, Q5) |
-| Trainer: assigns scenarios | Gap | **G6** |
+| Trainer: assigns scenarios | Built | `POST /api/assignments` and the dashboard Assignments view (G6, decision 0010) |
 | Trainer: reviews transcripts and scores, sees who struggles | Built | Session view, trainee and cohort reports, frequently missed rubric items (G1) |
 | Program Admin: SSO | Deferred (EXT) | Decision 0001 (Q3) |
 | Program Admin: audit logs | Built | `GET /api/audit` |
@@ -74,7 +74,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Brief item | Status | Evidence or gap |
 |---|---|---|
 | Cohorts | Built | Cohorts and members (CLI) |
-| Assign scenarios to teams, deadlines, completion tracking | Gap | **G6**. The four scenarios exist (G7); still needs a way for the caller to pick one (DTMF menu) |
+| Assign scenarios to teams, deadlines, completion tracking | Built | Assignments per cohort with a deadline, completion worked out from sessions with an outcome; key-press scenario menu on the call; a single open assignment skips the menu (G6, decision 0010). Phone flow unverified until a live call |
 | SCORM/xAPI export | Deferred (EXT) | Q3 |
 | Content versioning; sessions linked to the version used | Built | Content lock; `scenario_version` on every session |
 | SSO | Deferred (EXT) | Q3 |
@@ -109,11 +109,11 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Multi-tenancy: tenant id on every row, isolated data | Built | Isolation tests on both stores |
 | Multi-tenancy: tenant-specific scenarios and API keys; row-level security | Partial | Scenarios are global files; no per-tenant API keys; isolation is enforced in application queries, not database RLS. Calls use one configured tenant. **G10** |
 | RBAC: Trainee call and own scores | Built | |
-| RBAC: Trainer assign and view cohort | Partial | View built; assign **G6** |
+| RBAC: Trainer assign and view cohort | Built | View and assign, own cohorts only (G6) |
 | RBAC: Scenario Author create and edit NPCs | Partial | List, read, validate; edits through files and git. **G11** |
 | RBAC: Tenant Admin config, SSO, retention | Partial | Deletion and audit via API; config and retention via env; SSO EXT. **G10** |
 | SSO (SAML/OIDC) | Deferred (EXT) | |
-| Phone access by trainee PIN or employee id | Different by decision | Pseudonymous key from the caller number (decision 0004). PIN is **G13** if wanted |
+| Phone access by trainee PIN or employee id | Built | Optional 8-digit PIN (4-digit code plus scrypt-hashed 4-digit PIN), off by default, ahead of the caller-number key (G13, decision 0010). Unverified until a live call |
 | Recording consent: disclosure, DTMF or voice, audit log | Built | |
 | Retention per tenant: audio, transcripts, scores; purge with audit | Partial | Transcripts 30 days, scores 365 days, audit 90 days, env-configured, purge audited; no audio; not per tenant (**G10**). The brief's examples (transcripts 1 year, scores 3 years) are reachable through configuration |
 | Scoring integrity: deterministic, versioned rubrics, reproducible | Built | |
@@ -151,7 +151,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Text description | Drafted (`docs/submission/devpost.md`) |
 | Public repo with visible license | Done (MIT detected by GitHub) |
 | Demo video under 3 minutes with an early live call | Blocked (P9.4) |
-| Phone number for judges; scenario selection by IVR or webhook | Blocked (P9.5). Four scenarios exist (G7); the selection menu is G6 |
+| Phone number for judges; scenario selection by IVR or webhook | Blocked (P9.5). Four scenarios and a key-press menu exist (G6, G7); the judge number waits on Twilio credit |
 | Architecture write-up | Done (`docs/architecture.md`) |
 | English | Done |
 
@@ -164,13 +164,13 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | G3 | Latency percentiles per character | Small | DONE 2026-12-30 |
 | G4 | Per-tenant dashboard API rate limit | Small | DONE 2026-12-30 (default 600 per minute) |
 | G5 | Alert signal for dropped calls and scoring failures | Small to medium | DONE 2026-12-30 (log-based; no outbound webhook) |
-| G6 | Scenario assignment to cohorts with deadlines, completion tracking, DTMF scenario menu | Large | Approval; depends on G7 |
+| G6 | Scenario assignment to cohorts with deadlines, completion tracking, DTMF scenario menu | Large | DONE 2026-12-30 (decision 0010) |
 | G7 | Three more fictional scenarios with personas (hostile customer, supplier crisis, incident command) and a legal character | Large (content) | DONE 2026-12-30 (decision 0009, Q14) |
 | G8 | Distinct voice per character | Medium | DONE 2026-12-30 (scenario 1.1.0, decision 0009) |
 | G9 | Encryption of transcripts at rest | Medium | DONE 2026-12-30 (env key, decision 0009) |
 | G10 | Per-tenant settings: retention, scenarios, phone number to tenant mapping | Large | Approval; changes tenancy design |
 | G11 | Scenario authoring UI | Large | Approval |
 | G12 | PostgreSQL store | Large | Only if SQLite is not acceptable |
-| G13 | Trainee PIN phone access | Medium | Only if the caller-number approach is not acceptable |
+| G13 | Trainee PIN phone access | Medium | DONE 2026-12-30 (decision 0010) |
 
 Deferred (EXT) by decision and not started: SSO, SCORM/xAPI, SMS or email scorecards, audio recording.

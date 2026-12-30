@@ -1,6 +1,7 @@
 /**
- * Fixed safety text (requirements R2.1). Spoken as the Conversation Relay welcome greeting,
- * before any character speaks. Written for text-to-speech: no abbreviations or symbols.
+ * Fixed safety text (requirements R2.1). Spoken before any character speaks: as the Conversation
+ * Relay welcome greeting, or, when the call has a PIN or menu step (G6, G13), as a plain
+ * <Say> before those steps (decision 0010). Written for text-to-speech: no abbreviations or symbols.
  */
 export const TRAINING_NOTICE =
   'Welcome to CrisisLine. This is a training simulation with fictional characters. ' +
@@ -34,6 +35,19 @@ export const BUSY_MESSAGE = 'Sorry, the CrisisLine training simulator is busy ri
 
 /** Welcome greeting for a new call: the training notice, then the consent question. */
 export const OPENING_GREETING = `${TRAINING_NOTICE} ${CONSENT_QUESTION}`;
+
+/** G13: optional PIN entry after the notice. Digits are read one by one on the keypad. */
+export const PIN_PROMPT =
+  'If you have an eight digit trainee PIN, enter it now, followed by the pound key. If not, just wait.';
+export const PIN_RETRY_MESSAGE = 'That PIN was not recognized. Please try again, followed by the pound key.';
+/** After the last failed attempt the call continues without linking a trainee. */
+export const PIN_FAILED_MESSAGE = 'That PIN was not recognized. Continuing without a PIN.';
+export const PIN_ACCEPTED_MESSAGE = 'Thank you.';
+
+/** G6: scenario menu. Option text comes from scenario titles. */
+export const MENU_INTRO = 'Choose a training scenario.';
+export const MENU_RETRY_MESSAGE = 'Sorry, that is not an option.';
+export const MENU_DEFAULT_MESSAGE = 'No choice was made, so the first scenario will start.';
 
 /** Spoken when the caller uses a stop phrase (R2.2). */
 export const STOP_MESSAGE =

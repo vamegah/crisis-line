@@ -74,6 +74,6 @@ Triggered by requests such as "Can we escalate this to legal?" or "Can I speak w
 
 ## Current limits
 
-- Not reachable by phone until the scenario menu (G6) is built.
+- Reachable by phone through the scenario menu when listed in `SCENARIO_MENU`, or through an assignment (G6, decision 0010).
 - With the offline stand-in model, variables do not change in a live call. Tests use a scripted model.
 - Published and locked in `content.lock.json`; changes need a new version.
