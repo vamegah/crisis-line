@@ -13,7 +13,7 @@ export const TRAINING_NOTICE =
  * Spoken right after the training notice, before any character speaks.
  */
 export const CONSENT_QUESTION =
-  'To score your call, CrisisLine can save a text transcript with personal details removed. No audio is recorded. ' +
+  'To score your call, CrisisLine can save a text transcript with personal details removed, and your trainer can review it. No audio is recorded. ' +
   'To allow this, press 1 or say I agree. To continue without saving anything, press 2 or say no.';
 
 export const CONSENT_GRANTED_MESSAGE = 'Thank you. The transcript will be saved. The simulation starts now. Go ahead.';

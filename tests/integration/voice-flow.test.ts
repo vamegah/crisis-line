@@ -506,6 +506,8 @@ describe('consent, transcripts and trainees over a call (P5.1, P5.4, P5.5, AC2.5
     const { res, ws } = await openCall(h);
     expect(res.body).toMatch(/welcomeGreeting="Welcome to CrisisLine\. This is a training simulation[^"]*press 1 or say I agree/);
     expect(res.body).toContain('dtmfDetection="true"');
+    // Callers are told who may read the transcript before they agree (decision 0008).
+    expect(res.body).toContain('and your trainer can review it');
     ws.close(1000);
   });
 
