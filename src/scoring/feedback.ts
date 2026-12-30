@@ -21,7 +21,12 @@ export interface Feedback {
   overallPercent: number | null;
   strengths: FeedbackItem[];
   improvements: FeedbackItem[];
-  moments: { turnId: string; dimension: string; text: string | undefined }[];
+  /**
+   * Supporting transcript moments (G2: timestamped highlights). `at` is when the turn was
+   * recorded; `offsetSeconds` is the time since the call started. Both are undefined once the
+   * transcript has been purged.
+   */
+  moments: { turnId: string; dimension: string; text: string | undefined; at: string | undefined; offsetSeconds: number | undefined }[];
   objectivesAchieved: { id: string; description: string }[];
   notDemonstrated: { dimension: string; explanation: string }[];
 }
@@ -29,8 +34,20 @@ export interface Feedback {
 /** At most this many supporting moments per dimension. */
 const MOMENTS_PER_DIMENSION = 2;
 
-export function buildFeedback(rubric: Rubric, def: ScenarioDefinition, result: ScoreResult, transcript: readonly TranscriptTurn[]): Feedback {
-  const byTurn = new Map(transcript.map((t) => [t.turnId, t.text]));
+export function buildFeedback(
+  rubric: Rubric,
+  def: ScenarioDefinition,
+  result: ScoreResult,
+  transcript: readonly TranscriptTurn[],
+  /** Session start time (ISO), for offsets. */
+  startedAt?: string,
+): Feedback {
+  const byTurn = new Map(transcript.map((t) => [t.turnId, t]));
+  const start = startedAt === undefined ? Number.NaN : Date.parse(startedAt);
+  const offset = (at: string | undefined) => {
+    if (at === undefined || Number.isNaN(start)) return undefined;
+    return Math.max(0, Math.round((Date.parse(at) - start) / 1000));
+  };
   const strengths: FeedbackItem[] = [];
   const improvements: FeedbackItem[] = [];
   const moments: Feedback['moments'] = [];
@@ -46,7 +63,8 @@ export function buildFeedback(rubric: Rubric, def: ScenarioDefinition, result: S
       improvements.push({ dimension: d.id, title: d.title, text: spec.feedback.improvement, turnIds: d.evidenceTurnIds });
     }
     for (const turnId of d.evidenceTurnIds.slice(0, MOMENTS_PER_DIMENSION)) {
-      moments.push({ turnId, dimension: d.id, text: byTurn.get(turnId) });
+      const turn = byTurn.get(turnId);
+      moments.push({ turnId, dimension: d.id, text: turn?.text, at: turn?.at, offsetSeconds: offset(turn?.at) });
     }
   }
 

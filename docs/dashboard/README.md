@@ -46,7 +46,9 @@ Computed over finished sessions (terminal status) the caller may see, grouped by
 | Scored | Finished sessions whose latest score record is `scored` |
 | Average score % | Mean of the latest overall percent of scored sessions, one decimal |
 
-A reconciliation test recomputes these from the store (AC9.3).
+| Missed rubric items (G1) | Per rubric dimension: in how many scored sessions it counted (`assessed`) and how many of those did not achieve it (`missed`), most missed first |
+
+A reconciliation test recomputes these from the store (AC9.3, and the G1 test for missed items).
 
 ## Scenario versions (AC9.7)
 

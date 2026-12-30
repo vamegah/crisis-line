@@ -75,6 +75,10 @@ From the `<ConversationRelay>` TwiML reference, attribute table (accessed 2026-1
 
 UNVERIFIED until a live call: whether a key pressed while the non-interruptible welcome greeting is still playing is delivered or dropped. If it is dropped, the caller can press again or answer by voice.
 
+### `<Gather>` (for the phone menu and PIN, gaps G6 and G13; not used yet)
+
+From https://www.twilio.com/docs/voice/twiml/gather (accessed 2026-12-30): attributes `action` (URL; Twilio requests it when input was received and continues with the returned TwiML), `method` (default `POST`), `input` (`dtmf`, `speech`, `dtmf speech`; default `dtmf`), `numDigits`, `finishOnKey` (default `#`), `timeout` (seconds, default 5; starts after nested verbs finish), `actionOnEmptyResult` (default `false`). The action request carries the standard call parameters plus `Digits` for key presses (`SpeechResult` and `Confidence` for speech). Nested verbs allowed: `<Say>`, `<Play>`, `<Pause>`. With no input and `actionOnEmptyResult=false`, the document continues after `<Gather>`. UNVERIFIED until a live call: that the action request carries `X-Twilio-Signature` like other TwiML requests.
+
 ### Caveats
 
 - A mid-session voice switch for character handoff is UNVERIFIED (open question Q4).

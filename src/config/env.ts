@@ -44,6 +44,7 @@ const EnvSchema = z
     RECONNECT_GRACE_MS: z.coerce.number().int().min(0).max(120_000).default(15_000),
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(30),
     DASHBOARD_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(120),
+    DASHBOARD_TENANT_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(600),
     MAX_CONCURRENT_CALLS_PER_CALLER: z.coerce.number().int().min(1).max(100).default(1),
     MAX_CONCURRENT_CALLS_PER_TENANT: z.coerce.number().int().min(1).max(10_000).default(10),
     /** 0 disables the cap. */
@@ -117,6 +118,7 @@ export interface AppConfig {
   reconnectGraceMs: number;
   rateLimitPerMinute: number;
   dashboardRateLimitPerMinute: number;
+  dashboardTenantRateLimitPerMinute: number;
   callLimits: { perCaller: number; perTenant: number };
   maxCallDurationMs: number;
   safetyEndDelayMs: number;
@@ -173,6 +175,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     reconnectGraceMs: e.RECONNECT_GRACE_MS,
     rateLimitPerMinute: e.RATE_LIMIT_PER_MINUTE,
     dashboardRateLimitPerMinute: e.DASHBOARD_RATE_LIMIT_PER_MINUTE,
+    dashboardTenantRateLimitPerMinute: e.DASHBOARD_TENANT_RATE_LIMIT_PER_MINUTE,
     callLimits: { perCaller: e.MAX_CONCURRENT_CALLS_PER_CALLER, perTenant: e.MAX_CONCURRENT_CALLS_PER_TENANT },
     maxCallDurationMs: e.MAX_CALL_DURATION_MS,
     safetyEndDelayMs: e.SAFETY_END_DELAY_MS,

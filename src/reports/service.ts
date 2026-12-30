@@ -36,6 +36,36 @@ export interface ScenarioMetrics {
   scored: number;
   /** Mean of the latest scored overall percent per session. */
   averageScorePercent: number | null;
+  /** Rubric items most often not achieved, over the latest scored result per session (G1). */
+  missedItems: MissedItem[];
+}
+
+export interface MissedItem {
+  dimension: string;
+  title: string;
+  /** Scored sessions where this dimension counted toward the total. */
+  assessed: number;
+  /** Of those, sessions where the learning objective was not achieved. */
+  missed: number;
+  missedPercent: number;
+}
+
+/** Counts, per rubric dimension, how often it counted and was not achieved. Most missed first. */
+export function missedItems(results: readonly ScoreResult[]): MissedItem[] {
+  const by = new Map<string, MissedItem>();
+  for (const r of results) {
+    if (r.status !== 'scored') continue;
+    for (const d of r.dimensions) {
+      if (!d.counted) continue;
+      const item = by.get(d.id) ?? { dimension: d.id, title: d.title, assessed: 0, missed: 0, missedPercent: 0 };
+      item.assessed += 1;
+      if (!d.achieved) item.missed += 1;
+      by.set(d.id, item);
+    }
+  }
+  return [...by.values()]
+    .map((i) => ({ ...i, missedPercent: round1((i.missed / i.assessed) * 100) }))
+    .sort((a, b) => b.missed - a.missed || b.missedPercent - a.missedPercent || (a.dimension < b.dimension ? -1 : 1));
 }
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
@@ -148,11 +178,13 @@ export class ReportService {
       if (!first) continue;
       let completed = 0;
       const percents: number[] = [];
+      const results: ScoreResult[] = [];
       for (const s of list) {
         const events = await this.deps.repo.listScenarioEvents(ctx, s.id);
         if (hasOutcome(events.map((e) => e.records))) completed += 1;
         const latest = this.latestScore(await this.deps.repo.listScores(ctx, s.id));
         if (latest?.status === 'scored' && latest.overallPercent !== undefined) percents.push(latest.overallPercent);
+        if (latest?.status === 'scored') results.push(JSON.parse(latest.result) as ScoreResult);
       }
       out.push({
         scenario: { id: first.scenarioId, version: first.scenarioVersion, title: this.deps.scenarios.get(first.scenarioId, first.scenarioVersion)?.title },
@@ -161,6 +193,7 @@ export class ReportService {
         completionRatePercent: round1((completed / list.length) * 100),
         scored: percents.length,
         averageScorePercent: percents.length === 0 ? null : round1(percents.reduce((a, b) => a + b, 0) / percents.length),
+        missedItems: missedItems(results),
       });
     }
     return out;

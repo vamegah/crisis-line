@@ -22,7 +22,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Hidden agenda, dynamic reaction model | Built | Hidden facts with disclosure rules; trust and tension rules; transitions |
 | Records the session | Different by decision | Transcript only, with consent; no audio (decision 0001, Q5) |
 | Scores on negotiation frameworks | Built | Rubric v1: empathy, calibrated questions, verification, promises, time |
-| Trainer dashboard: cohort management and analytics | Partial | Dashboard and cohort reports built; cohorts managed through the CLI. Scenario assignment: **G6**. Missed-item analytics: **G1** |
+| Trainer dashboard: cohort management and analytics | Partial | Dashboard and cohort reports built, including missed rubric items (G1, done); cohorts managed through the CLI. Scenario assignment: **G6** |
 
 ## 3. Personas
 
@@ -31,7 +31,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Trainee: realistic 15-minute negotiation | Built, Blocked for LLM | 20-minute cap; realism needs the model |
 | Trainee: receives a scorecard | Partial | Score and feedback in the dashboard (Trainee role sees own). SMS or email: Deferred (EXT, Q5) |
 | Trainer: assigns scenarios | Gap | **G6** |
-| Trainer: reviews transcripts and scores, sees who struggles | Built, Partial | Session view and reports built. Frequently missed rubric items: **G1** |
+| Trainer: reviews transcripts and scores, sees who struggles | Built | Session view, trainee and cohort reports, frequently missed rubric items (G1) |
 | Program Admin: SSO | Deferred (EXT) | Decision 0001 (Q3) |
 | Program Admin: audit logs | Built | `GET /api/audit` |
 | Program Admin: content versioning | Built | `content.lock.json`, sessions pinned to scenario version |
@@ -64,10 +64,10 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Deterministic rubric engine, not the LLM | Built | `src/scoring/`; determinism tested across processes |
 | Real-time scoring | Different | Scored when the call ends (decision 0005). No in-call scoring |
 | Post-call scorecard via SMS or email | Deferred (EXT) | Decision 0001 (Q5) |
-| Timestamped highlights | Partial | Moments cite turn ids; timestamps exist on transcript turns but are not shown in feedback. **G2** |
+| Timestamped highlights | Built | Moments carry the turn id, time and seconds since the call started (G2) |
 | Coaching recommendations | Built | Rubric improvement lines |
 | Aggregate: completion rate, average score by scenario | Built | Cohort report (reconciliation-tested) |
-| Aggregate: frequently missed rubric items | Gap | **G1** |
+| Aggregate: frequently missed rubric items | Built | `missedItems` in cohort and trainee reports (G1) |
 
 ## 4.4 Enterprise training ops
 
@@ -118,9 +118,9 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Retention per tenant: audio, transcripts, scores; purge with audit | Partial | Transcripts 30 days, scores 365 days, audit 90 days, env-configured, purge audited; no audio; not per tenant (**G10**). The brief's examples (transcripts 1 year, scores 3 years) are reachable through configuration |
 | Scoring integrity: deterministic, versioned rubrics, reproducible | Built | |
 | Observability: lifecycle traces | Built | Lifecycle events and correlation IDs |
-| Observability: latency percentiles per NPC | Partial | Percentiles per turn kind, not per character. **G3** |
+| Observability: latency percentiles per NPC | Built | Per turn kind and per character (G3) |
 | Observability: interruption rate, completion rate | Built | Counters and cohort report |
-| Observability: alerting on dropped calls or scoring failures | Gap | Errors are logged; no alert signal. **G5** |
+| Observability: alerting on dropped calls or scoring failures | Built (log-based) | `ALERT` log lines, counters and recent alerts in `/api/metrics` (G5). Paging is a log-pipeline rule |
 | Content governance: versioning, no live edits | Built | Content lock |
 | Content governance: staging to production promotion, rollback | Partial | Draft (unlocked) and published versions; `DEFAULT_SCENARIO_VERSION` can point back to an older published version. No staging environment or promotion command beyond `publish` |
 | Security: webhook signatures | Built | |
@@ -128,7 +128,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Security: PII redaction before persistence | Built | |
 | Security: secrets in a vault | Different | Environment variables, never in code or logs. A vault depends on the hosting platform |
 | Rate limiting: per-trainee concurrent calls | Built | 1 per caller |
-| Rate limiting: per-tenant API limits | Partial | Per IP; no per-tenant or per-token limit. **G4** |
+| Rate limiting: per-tenant API limits | Built | Per IP and per tenant (G4) |
 | Abuse detection | Partial | Rate limits, concurrent call caps, 20-minute cap; no anomaly detection |
 
 ## 7. Judging criteria claims
@@ -159,11 +159,11 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 
 | ID | Gap | Size | Needs from the owner |
 |---|---|---|---|
-| G1 | Frequently missed rubric items in the cohort report | Small | Approval |
-| G2 | Timestamps on feedback moments | Small | Approval |
-| G3 | Latency percentiles per character | Small | Approval |
-| G4 | Per-tenant dashboard API rate limit | Small | Approval and default |
-| G5 | Alert signal for dropped calls and scoring failures | Small to medium | Where alerts go (log-based only, or a webhook) |
+| G1 | Frequently missed rubric items in the cohort report | Small | DONE 2026-12-30 |
+| G2 | Timestamps on feedback moments | Small | DONE 2026-12-30 |
+| G3 | Latency percentiles per character | Small | DONE 2026-12-30 |
+| G4 | Per-tenant dashboard API rate limit | Small | DONE 2026-12-30 (default 600 per minute) |
+| G5 | Alert signal for dropped calls and scoring failures | Small to medium | DONE 2026-12-30 (log-based; no outbound webhook) |
 | G6 | Scenario assignment to cohorts with deadlines, completion tracking, DTMF scenario menu | Large | Approval; depends on G7 |
 | G7 | Three more fictional scenarios with personas (hostile customer, supplier crisis, incident command) and a legal character | Large (content) | Approval of the fictional content |
 | G8 | Distinct voice per character | Medium | Voice choices, after checking Twilio's voice list; needs new content versions, because published personas are locked |

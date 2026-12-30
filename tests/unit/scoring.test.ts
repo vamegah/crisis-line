@@ -200,7 +200,16 @@ describe('feedback (P6.5, AC8.7, AC8.8)', () => {
       'secured-time',
     ]);
     expect(fb.improvements).toEqual([]);
-    expect(fb.moments).toContainEqual({ turnId: 'T3', dimension: 'tactical-empathy', text: 'It sounds like you are under a lot of pressure.' });
+    expect(fb.moments).toContainEqual({
+      turnId: 'T3',
+      dimension: 'tactical-empathy',
+      text: 'It sounds like you are under a lot of pressure.',
+      at: '2026-12-29T12:00:00.000Z',
+      offsetSeconds: undefined,
+    });
+    // G2: with the session start, each moment gets its offset in seconds.
+    const timed = buildFeedback(rubric(), demoScenario(), scoreFixture(), FIXTURE_TRANSCRIPT, '2026-12-29T11:58:30.000Z');
+    expect(timed.moments.find((m) => m.turnId === 'T3')?.offsetSeconds).toBe(90);
     expect(fb.objectivesAchieved.map((o) => o.id)).toEqual(['lo-acknowledge', 'lo-questions', 'lo-verify', 'lo-no-promises', 'lo-time']);
   });
 

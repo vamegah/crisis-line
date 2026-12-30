@@ -87,7 +87,13 @@ async function sessionDetail(id) {
       el('h4', {}, 'To improve'),
       el('ul', {}, ...fb.improvements.map((s) => el('li', {}, `${s.title}: ${s.text}`))),
       el('h4', {}, 'Supporting moments'),
-      el('ul', {}, ...fb.moments.map((m) => el('li', {}, `${m.turnId} (${m.dimension}): ${m.text ?? 'transcript no longer available'}`))),
+      el(
+        'ul',
+        {},
+        ...fb.moments.map((m) =>
+          el('li', {}, `${m.offsetSeconds === undefined || m.offsetSeconds === null ? '' : `[${Math.floor(m.offsetSeconds / 60)}:${String(m.offsetSeconds % 60).padStart(2, '0')}] `}${m.turnId} (${m.dimension}): ${m.text ?? 'transcript no longer available'}`),
+        ),
+      ),
       el('h4', {}, 'Learning objectives achieved'),
       el('ul', {}, ...fb.objectivesAchieved.map((o) => el('li', {}, o.description))),
     );
@@ -107,7 +113,15 @@ async function cohortView() {
   const rows = body.scenarios.map((m) =>
     el('tr', {}, ...[`${m.scenario.id}@${m.scenario.version}`, m.sessions, m.completed, m.completionRatePercent, m.scored, m.averageScorePercent ?? 'n/a'].map((x) => el('td', {}, x))),
   );
-  show(el('h2', {}, `Cohort report (${body.trainees} trainees)`), table(['Scenario version', 'Finished sessions', 'Completed', 'Completion %', 'Scored', 'Average score %'], rows));
+  const missed = body.scenarios.flatMap((m) =>
+    m.missedItems.map((i) => el('tr', {}, ...[`${m.scenario.id}@${m.scenario.version}`, i.title, i.missed, i.assessed, i.missedPercent].map((x) => el('td', {}, x)))),
+  );
+  show(
+    el('h2', {}, `Cohort report (${body.trainees} trainees)`),
+    table(['Scenario version', 'Finished sessions', 'Completed', 'Completion %', 'Scored', 'Average score %'], rows),
+    el('h3', {}, 'Most frequently missed rubric items'),
+    missed.length === 0 ? el('p', {}, 'No scored sessions yet.') : table(['Scenario version', 'Rubric item', 'Missed', 'Assessed', 'Missed %'], missed),
+  );
 }
 
 async function scenariosView() {

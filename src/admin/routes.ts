@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Logger } from 'pino';
 import { z } from 'zod';
+import type { AlertRecord } from '../observability/alerts.js';
 import type { Metrics } from '../observability/metrics.js';
 import type { RetentionService } from '../privacy/retention.js';
 import { SIMULATION_LABEL, type ReportService } from '../reports/service.js';
@@ -28,9 +29,12 @@ export interface DashboardApiDeps {
   /** `id@version` keys of published scenario versions (content lock). */
   publishedScenarios: ReadonlySet<string>;
   rateLimiter: FixedWindowRateLimiter;
+  /** Keyed by tenant id, checked after authentication (G4). */
+  tenantRateLimiter: FixedWindowRateLimiter;
   metrics: Metrics;
   /** Calls currently holding a concurrency slot in this process. */
   activeCalls: () => number;
+  recentAlerts: () => AlertRecord[];
 }
 
 const IdParam = z.string().regex(/^[A-Za-z0-9._@-]{1,120}$/);
@@ -63,6 +67,11 @@ export function registerDashboardApi(app: FastifyInstance, deps: DashboardApiDep
         if (!p) {
           req.log.warn('dashboard api: missing, invalid, expired or revoked token');
           return send(reply, 401, { error: 'unauthorized' });
+        }
+        // G4: a second limit per tenant, so one tenant cannot crowd out others from many IPs.
+        if (!deps.tenantRateLimiter.allow(p.tenant.tenantId)) {
+          req.log.warn('dashboard api: tenant rate limit reached');
+          return send(reply, 429, { error: 'too_many_requests' });
         }
         principals.set(req, p);
         return undefined;
@@ -170,7 +179,7 @@ export function registerDashboardApi(app: FastifyInstance, deps: DashboardApiDep
       });
 
       api.get('/metrics', { preHandler: guard('metrics.read') }, async (_req, reply) =>
-        send(reply, 200, { metrics: deps.metrics.snapshot(), activeCalls: deps.activeCalls() }),
+        send(reply, 200, { metrics: deps.metrics.snapshot(), activeCalls: deps.activeCalls(), recentAlerts: deps.recentAlerts() }),
       );
 
       api.get('/audit', { preHandler: guard('audit.read') }, async (req, reply) => {

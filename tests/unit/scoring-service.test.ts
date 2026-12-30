@@ -98,7 +98,13 @@ describe('ScoringService (P6.4, P6.6, AC8.6, AC8.9)', () => {
     const s = await call({ consent: 'granted' });
     const rec = await s.scoring.scoreSession(T, s.session.id, { reason: 'session_end' });
     const fb = await s.scoring.feedback(T, rec?.id ?? '');
-    expect(fb?.moments).toContainEqual({ turnId: 'T3', dimension: 'tactical-empathy', text: 'It sounds like you are under pressure.' });
+    expect(fb?.moments).toContainEqual({
+      turnId: 'T3',
+      dimension: 'tactical-empathy',
+      text: 'It sounds like you are under pressure.',
+      at: s.clock.now().toISOString(),
+      offsetSeconds: 0, // the fake clock does not move during the call
+    });
     expect(await s.scoring.feedback({ tenantId: 'tenant-b' }, rec?.id ?? '')).toBeUndefined();
   });
 });

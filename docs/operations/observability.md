@@ -22,7 +22,20 @@ A test runs a full call plus dashboard and background work and checks every line
 - Counters: `interruptions`, `model_failures` (fallback or unavailable turns), `scenarios_completed`, `sessions_ended`, `calls_rejected_caller_busy`, `calls_rejected_tenant_busy`, `calls_ended_max_duration`.
 - `activeCalls`: calls holding a concurrency slot.
 
-Each turn also logs `turn latency` with `kind` and `latencyMs`.
+Each turn also logs `turn latency` with `kind`, `characterId` and `latencyMs`. `turnLatencyMs.byCharacter` gives percentiles per character (G3); turns no character answers (safety, consent) are left out of that view.
+
+## Alerts (G5)
+
+An alert is written as an error log line with message `ALERT` and field `alert`. It also increments a counter (`alerts_<kind>`) and is listed newest first in `recentAlerts` in `GET /api/metrics`; the last 50 are kept per process.
+
+| Kind | Raised when |
+|---|---|
+| `call_dropped` | A session ends with `reconnect_timeout` or `ws_dropped_<code>` |
+| `handoff_failed` | A session ends with `handoff_failed` or `handoff_timeout` |
+| `model_unavailable` | A session ends because the model failed repeatedly |
+| `scoring_failed` | Scoring a finished session throws, or no rubric applies |
+
+No external notification service is called. To page someone, add a rule in the log pipeline that matches `"msg":"ALERT"`.
 
 ## Limits (AC10.3, AC10.5)
 
@@ -30,6 +43,7 @@ Each turn also logs `turn latency` with `kind` and `latencyMs`.
 |---|---|---|
 | Webhook requests per client IP | 30 per minute | 429 |
 | Dashboard API requests per client IP | 120 per minute | 429 |
+| Dashboard API requests per tenant, across IPs and tokens (G4) | 600 per minute | 429 |
 | Simultaneous calls per caller | 1 | Spoken busy message, then hangup |
 | Simultaneous calls per tenant | 10 | Spoken busy message, then hangup |
 | Call duration | 20 minutes | Closing message, end reason `max_duration` |

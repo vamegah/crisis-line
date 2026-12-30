@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { Alerter, alertForEndReason } from './observability/alerts.js';
 import { Metrics } from './observability/metrics.js';
 import { CallLimiter } from './voice/call-limits.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -63,6 +64,7 @@ export interface BuiltApp {
   scoring: ScoringService;
   metrics: Metrics;
   limiter: CallLimiter;
+  alerter: Alerter;
 }
 
 export class MissingDefaultScenarioError extends Error {
@@ -102,6 +104,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   await app.register(formbody);
 
   const metrics = deps.metrics ?? new Metrics();
+  const alerter = new Alerter({ logger: deps.logger, clock, metrics });
   const limiter = new CallLimiter({
     perCaller: config.callLimits.perCaller,
     perTenant: config.callLimits.perTenant,
@@ -135,9 +138,25 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     onSessionEnded: (ctx, session) => {
       limiter.release(session.id);
       metrics.increment('sessions_ended');
-      scoring.scoreSession(ctx, session.id, { reason: 'session_end' }).catch((err: unknown) => {
-        deps.logger.error({ err, correlationId: session.correlationId, sessionId: session.id }, 'scoring failed');
-      });
+      const kind = alertForEndReason(session.endReason);
+      if (kind) {
+        alerter.raise(kind, { correlationId: session.correlationId, sessionId: session.id, detail: `session ended: ${session.endReason ?? ''}` });
+      }
+      scoring
+        .scoreSession(ctx, session.id, { reason: 'session_end' })
+        .then((record) => {
+          if (!record) {
+            alerter.raise('scoring_failed', { correlationId: session.correlationId, sessionId: session.id, detail: 'no applicable rubric' });
+          }
+        })
+        .catch((err: unknown) => {
+          deps.logger.error({ err, correlationId: session.correlationId, sessionId: session.id }, 'scoring failed');
+          alerter.raise('scoring_failed', {
+            correlationId: session.correlationId,
+            sessionId: session.id,
+            detail: err instanceof Error ? err.name : 'error',
+          });
+        });
     },
   });
   const scenarios = new ScenarioService({ registry: deps.registry, events: deps.store, clock, logger: deps.logger });
@@ -219,8 +238,10 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     scenarios: deps.registry,
     publishedScenarios: deps.publishedScenarios,
     rateLimiter: new FixedWindowRateLimiter(config.dashboardRateLimitPerMinute, 60_000, clock),
+    tenantRateLimiter: new FixedWindowRateLimiter(config.dashboardTenantRateLimitPerMinute, 60_000, clock),
     metrics,
     activeCalls: () => limiter.active(tenant.tenantId),
+    recentAlerts: () => alerter.recent(),
   });
   registerDashboardUi(app);
   registerVoiceWebhook(app, {
@@ -273,5 +294,5 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   }
 
   deps.logger.info({ model: deps.model.name }, 'dialogue model configured');
-  return { app, sessions, scenarios, dialogue, memory, handoffs, consent, transcripts, retention, scoring, metrics, limiter };
+  return { app, sessions, scenarios, dialogue, memory, handoffs, consent, transcripts, retention, scoring, metrics, limiter, alerter };
 }

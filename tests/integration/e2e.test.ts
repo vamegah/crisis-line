@@ -102,6 +102,11 @@ describe('end-to-end call with fakes (P8.1, R1 to R9)', () => {
     expect(snap.turnLatencyMs.all.count).toBe(5);
     expect(Object.keys(snap.turnLatencyMs.byKind)).toEqual(['handoff', 'npc', 'safety']);
     expect(snap.turnLatencyMs.byKind.npc?.count).toBe(3);
+    // G3: per character. Mara answered two turns and spoke the bridge line; Dale answered one.
+    expect(Object.fromEntries(Object.entries(snap.turnLatencyMs.byCharacter).map(([k, v]) => [k, v.count]))).toEqual({
+      'dale-pruitt': 1,
+      'mara-voss': 3,
+    });
     expect(snap.counters.sessions_ended).toBe(1);
   });
 });
