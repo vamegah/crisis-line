@@ -38,6 +38,24 @@ Endpoints:
 | `GET /relay` (WebSocket) | Conversation Relay connection |
 | `GET /healthz` | Liveness |
 | `GET /readyz` | Readiness (session store reachable) |
+| `POST /voice/action` | Twilio `<Connect action>` callback (handoffs, call end) |
+| `GET /dashboard` | Trainer dashboard page |
+| `/api/*` | Dashboard JSON API (bearer token required) |
+
+Startup fails if a published scenario, persona or rubric file changed (see `content.lock.json` and `docs/dashboard/README.md`).
+
+## Dashboard users
+
+After `npm.cmd run build`, with the same `.env` as the server:
+
+```
+npm.cmd run admin -- create-user --role tenant_admin --label admin-1
+npm.cmd run admin -- create-user --role trainer --label trainer-1
+npm.cmd run admin -- create-cohort --name "Incident team"
+npm.cmd run admin -- add-to-cohort --cohort <cohortId> --trainer <userId>
+```
+
+Each `create-user` prints a token once. Open `/dashboard` and paste it. Full command list: `npm.cmd run admin -- help`.
 
 ## Connect a Twilio number (not yet verified live, task P1.13)
 

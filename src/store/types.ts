@@ -215,4 +215,72 @@ export interface PrivacyRepository {
   deleteTrainee(ctx: TenantContext, traineeId: string): Promise<TraineeDeletionCounts>;
 }
 
-export type Store = SessionRepository & ScenarioEventRepository & PrivacyRepository & ScoreRepository;
+export type Role = 'trainee' | 'trainer' | 'scenario_author' | 'tenant_admin';
+export const ROLES: readonly Role[] = ['trainee', 'trainer', 'scenario_author', 'tenant_admin'];
+
+/** Dashboard user. `label` is chosen by the admin; it should not be a real name or email. */
+export interface UserRecord {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly role: Role;
+  readonly label: string;
+  /** For trainee users: the trainee record whose calls they may see. */
+  readonly traineeId: string | undefined;
+  readonly createdAt: string;
+}
+
+/** Bearer token. Only the SHA-256 hash of the token is stored. */
+export interface TokenRecord {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly userId: string;
+  readonly hash: string;
+  readonly createdAt: string;
+  readonly expiresAt: string;
+  readonly revokedAt: string | undefined;
+}
+
+export interface CohortRecord {
+  readonly id: string;
+  readonly name: string;
+  readonly createdAt: string;
+}
+
+/** Trainers are members by user id; trainees by trainee id. */
+export interface CohortMember {
+  readonly cohortId: string;
+  readonly kind: 'trainer' | 'trainee';
+  readonly memberId: string;
+}
+
+export interface AccessRepository {
+  createUser(ctx: TenantContext, user: Omit<UserRecord, 'tenantId'>): Promise<UserRecord>;
+  findUser(ctx: TenantContext, id: string): Promise<UserRecord | undefined>;
+  listUsers(ctx: TenantContext): Promise<UserRecord[]>;
+  /** Returns false if the user does not exist in the tenant. */
+  setUserTrainee(ctx: TenantContext, userId: string, traineeId: string | undefined): Promise<boolean>;
+  createToken(ctx: TenantContext, token: Omit<TokenRecord, 'tenantId' | 'revokedAt'>): Promise<void>;
+  /**
+   * The only lookup not scoped by a tenant: the token is what establishes the tenant (AC9.5).
+   */
+  findTokenByHash(hash: string): Promise<TokenRecord | undefined>;
+  revokeToken(ctx: TenantContext, id: string, at: string): Promise<boolean>;
+  createCohort(ctx: TenantContext, cohort: CohortRecord): Promise<void>;
+  listCohorts(ctx: TenantContext): Promise<CohortRecord[]>;
+  addCohortMember(ctx: TenantContext, member: CohortMember): Promise<void>;
+  listCohortMembers(ctx: TenantContext, cohortId: string): Promise<CohortMember[]>;
+  /** Trainee ids in every cohort the trainer belongs to. */
+  traineeIdsForTrainer(ctx: TenantContext, trainerUserId: string): Promise<string[]>;
+}
+
+export interface SessionListing {
+  /** All sessions of the tenant, newest first. */
+  listSessions(ctx: TenantContext): Promise<SessionRecord[]>;
+}
+
+export type Store = SessionRepository &
+  SessionListing &
+  ScenarioEventRepository &
+  PrivacyRepository &
+  ScoreRepository &
+  AccessRepository;

@@ -50,6 +50,7 @@ async function start(env: Record<string, string> = {}): Promise<Harness> {
     registry: makeRegistry(),
     personas: makePersonas(),
     rubrics: makeRubrics(),
+    publishedScenarios: new Set(['harbor-freight-ransomware@1.0.0']),
     model,
   });
   await built.app.listen({ port: 0, host: '127.0.0.1' });

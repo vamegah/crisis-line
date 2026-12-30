@@ -18,7 +18,8 @@
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "scan:secrets": "powershell -NoProfile -ExecutionPolicy Bypass -File .kiro/hooks/scan-secrets.ps1",
-    "audit": "npm audit --audit-level=low"
+    "audit": "npm audit --audit-level=low",
+    "admin": "node --env-file-if-exists=.env dist/admin/cli.js"
   },
   "dependencies": {
     "@fastify/formbody": "9.0.2",

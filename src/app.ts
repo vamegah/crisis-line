@@ -14,6 +14,9 @@ import { TranscriptService } from './memory/transcript.js';
 import { RetentionService } from './privacy/retention.js';
 import { callerKey } from './privacy/trainee-key.js';
 import type { RubricRegistry } from './scoring/rubric.js';
+import { registerDashboardUi } from './admin/dashboard.js';
+import { registerDashboardApi } from './admin/routes.js';
+import { ReportService } from './reports/service.js';
 import { ScoringService } from './scoring/service.js';
 import type { ScenarioRegistry } from './scenarios/registry.js';
 import { DialogueService } from './simulation/dialogue-service.js';
@@ -35,6 +38,8 @@ export interface AppDeps {
   registry: ScenarioRegistry;
   personas: PersonaRegistry;
   rubrics: RubricRegistry;
+  /** `id@version` keys of published scenario versions, from the content lock. */
+  publishedScenarios: ReadonlySet<string>;
   model: DialogueModel;
   clock?: Clock;
   timers?: Timers;
@@ -155,6 +160,19 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   };
 
   registerHealthRoutes(app, { repo: deps.store });
+  const reports = new ReportService({ repo: deps.store, scenarios: deps.registry, scoring });
+  registerDashboardApi(app, {
+    store: deps.store,
+    clock,
+    logger: deps.logger,
+    reports,
+    scoring,
+    retention,
+    scenarios: deps.registry,
+    publishedScenarios: deps.publishedScenarios,
+    rateLimiter: new FixedWindowRateLimiter(config.dashboardRateLimitPerMinute, 60_000, clock),
+  });
+  registerDashboardUi(app);
   registerVoiceWebhook(app, {
     config,
     tenant,
