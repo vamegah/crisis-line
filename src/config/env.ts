@@ -61,6 +61,8 @@ const EnvSchema = z
     DATABASE_PATH: z.string().min(1).default('./data/crisisline.sqlite'),
     /** HMAC secret for pseudonymous trainee keys. Unset: calls are not linked to a trainee. */
     TRAINEE_KEY_SECRET: optionalString.pipe(z.string().min(32, 'must be at least 32 characters').optional()),
+    /** When set, every caller's trainee joins this cohort (decision 0008, judging). Needs TRAINEE_KEY_SECRET. */
+    AUTO_ENROLL_COHORT_ID: optionalString.pipe(z.string().regex(/^[A-Za-z0-9._-]{1,120}$/).optional()),
     TRANSCRIPT_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
     AUDIT_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
     SCORE_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(365),
@@ -70,6 +72,13 @@ const EnvSchema = z
     DEFAULT_SCENARIO_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/).default('1.0.0'),
   })
   .superRefine((env, ctx) => {
+    if (env.AUTO_ENROLL_COHORT_ID !== undefined && env.TRAINEE_KEY_SECRET === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUTO_ENROLL_COHORT_ID'],
+        message: 'AUTO_ENROLL_COHORT_ID requires TRAINEE_KEY_SECRET (calls must be linked to trainees)',
+      });
+    }
     if (env.CR_TURN_MIN_SILENCE_MS !== undefined && env.CR_TURN_DETECTION !== true) {
       ctx.addIssue({
         code: 'custom',
@@ -121,6 +130,7 @@ export interface AppConfig {
   databasePath: string;
   defaultScenario: { id: string; version: string };
   traineeKeySecret: string | undefined;
+  autoEnrollCohortId: string | undefined;
   retention: { transcriptDays: number; auditDays: number; scoreDays: number };
   purgeIntervalMs: number;
 }
@@ -176,6 +186,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     databasePath: e.DATABASE_PATH,
     defaultScenario: { id: e.DEFAULT_SCENARIO_ID, version: e.DEFAULT_SCENARIO_VERSION },
     traineeKeySecret: e.TRAINEE_KEY_SECRET,
+    autoEnrollCohortId: e.AUTO_ENROLL_COHORT_ID,
     retention: { transcriptDays: e.TRANSCRIPT_RETENTION_DAYS, auditDays: e.AUDIT_RETENTION_DAYS, scoreDays: e.SCORE_RETENTION_DAYS },
     purgeIntervalMs: e.PURGE_INTERVAL_MS,
   };

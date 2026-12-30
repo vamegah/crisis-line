@@ -20,6 +20,21 @@ Steps once the account is ready:
 5. Run one full live call (P8.6) before publishing the number.
 6. Put the number, the judging dates and these instructions in the Devpost text: "Call the number, listen to the notice, press 1 or 2, then negotiate. Say 'stop simulation' at any time."
 
-## What judges cannot see without a token
+## Live dashboard for judges (decision 0008)
 
-The dashboard needs a bearer token. For judging, create a read-only Trainer token whose cohort includes the judges' calls. This only works if `TRAINEE_KEY_SECRET` is set and the judges' numbers are linked, or with a Tenant Admin token, which also allows trainee deletion. Decision needed: whether to show the dashboard live to judges, or only in the video.
+Judges get a **Trainer** token (`npm run admin -- create-user --role trainer --label judges`) and the `/dashboard` URL. A Trainer sees only trainees in their cohorts, so each judge call must be in a "judges" cohort. `TRAINEE_KEY_SECRET` must be set, so every call is linked to a trainee.
+
+Getting judge calls into the cohort: **automatic enrollment** (owner chose option B, decision 0008). With `AUTO_ENROLL_COHORT_ID` set, every caller's trainee joins that cohort on their first call, with an audit entry (`system:auto-enroll`). If the cohort does not exist, the call still works and a warning is logged.
+
+Setup for the judging window:
+
+```
+npm run admin -- create-cohort --name Judges              # note the cohort id
+npm run admin -- create-user --role trainer --label judges # note the token and user id
+npm run admin -- add-to-cohort --cohort <cohortId> --trainer <userId>
+# .env: TRAINEE_KEY_SECRET=<32+ characters>, AUTO_ENROLL_COHORT_ID=<cohortId>; restart the server
+```
+
+After judging: remove `AUTO_ENROLL_COHORT_ID`, restart, and revoke the token (`npm run admin -- revoke-token --token <tokenId>`).
+
+Consequences: every caller during the window is visible to the judges' token, not only judges. All judges share the token and can see each other's consented, redacted transcripts. Calls without consent show no transcript.
