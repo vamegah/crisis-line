@@ -35,7 +35,7 @@ Incident response teams read playbooks but rarely practice the conversation itse
 
 ## Accomplishments
 
-- 412 automated tests run with no network calls. They cover a full scripted call through every layer, role-based access with a denial test for every role, and scoring determinism checked in a separate process.
+- 416 automated tests run with no network calls. They cover a full scripted call through every layer, role-based access with a denial test for every role, and scoring determinism checked in a separate process.
 - Every log line carries a correlation ID, and no log line contains caller speech or phone numbers.
 - [UPDATE AFTER LIVE TEST: live call results and measured end-to-end latency.]
 
@@ -45,7 +45,7 @@ Incident response teams read playbooks but rarely practice the conversation itse
 
 ## What's next
 
-Single sign-on, SCORM/xAPI export, more scenarios and characters, distinct voices per character, and SMS or email scorecards. None of these are built.
+Single sign-on, SCORM/xAPI export, more scenarios (hostile customer, supplier crisis, internal incident command), distinct voices per character, scenario assignment with deadlines, and SMS or email scorecards. None of these are built yet; the full comparison with our original brief is in `docs/brief-traceability.md`. [UPDATE if any gap from G1 to G13 is built before submission.]
 
 ## Safety
 

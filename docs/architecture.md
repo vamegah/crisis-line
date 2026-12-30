@@ -2,7 +2,7 @@
 
 CrisisLine is one Node.js (TypeScript) service on Twilio Conversation Relay. Twilio handles the phone call, speech recognition, text-to-speech, turn-taking and barge-in. CrisisLine handles the characters, scenario state, handoffs, safety checks, consent, scoring, storage and the trainer dashboard.
 
-Status note: everything below is implemented and tested offline with fakes (412 tests). It has not been run on a live Twilio call yet, and the dialogue model is an offline stand-in until the OpenAI adapter is built (`docs/implementation-status.md`).
+Status note: everything below is implemented and tested offline with fakes (416 tests). Brief features that are not built are listed in `docs/brief-traceability.md`. It has not been run on a live Twilio call yet, and the dialogue model is an offline stand-in until the OpenAI adapter is built (`docs/implementation-status.md`).
 
 ## Components
 
