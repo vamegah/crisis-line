@@ -1,6 +1,6 @@
 # Implementation Status
 
-Status: PHASE 8 IN REVIEW (2026-12-29). Phases 1 to 7 merged. All live tests (P1.13, P3.9, P4.5, P8.6) still deferred (decision 0002). Model provider chosen (OpenAI, decision 0003) but the adapter is not built (needs a key). All live calls deferred to the end (decision 0002). APPLICATION NOT COMPLETE.
+Status: PHASE 9 IN REVIEW (2026-12-29). Phases 1 to 8 merged. Submission docs drafted. Still open: OpenAI adapter (P3.9) and live tests (P1.13, P4.5, P8.6), deferred until credentials exist (decision 0002); demo video, judge number and live results in the Devpost text depend on them. Model provider chosen (OpenAI, decision 0003) but the adapter is not built (needs a key). All live calls deferred to the end (decision 0002). APPLICATION NOT COMPLETE.
 
 | Area | Status | Evidence |
 |---|---|---|
@@ -19,5 +19,6 @@ Status: PHASE 8 IN REVIEW (2026-12-29). Phases 1 to 7 merged. All live tests (P1
 | Phase 6 deterministic scoring, feedback, score history | Implemented and tested offline | `docs/implementation/phase-reports/phase-6.md`, `docs/scoring/README.md` |
 | Phase 7 dashboard, token sign-in, RBAC, reports, content lock | Implemented and tested offline; UI not tested in a browser | `docs/implementation/phase-reports/phase-7.md`, `docs/dashboard/README.md` |
 | Phase 8 end-to-end flow with fakes, failure tests, latency, call limits, load test | Implemented and tested offline; live call deferred | `docs/implementation/phase-reports/phase-8.md`, `docs/operations/observability.md` |
+| Phase 9 submission packaging | README, architecture, safety statement, checklist done; video, judge number, Devpost live results pending | `docs/implementation/phase-reports/phase-9.md`, `docs/submission/` |
 
 Update only from actual implementation and test evidence.

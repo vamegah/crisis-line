@@ -1,14 +1,81 @@
-# CrisisLine — Voice-First NPC for High-Stakes Negotiation & Crisis Simulation Training
+# CrisisLine
 
-Kiro project governance starter based on the supplied project brief.
+**A voice-first crisis negotiation simulator.** Trainees call a phone number and negotiate with AI characters in a fictional ransomware incident. A deterministic rubric scores the call, and trainers review it in a dashboard.
 
-**Status:** Work in progress. CrisisLine is a training simulation, not an emergency or crisis service. Phase 1 (Twilio Conversation Relay foundation) is implemented and tested offline with fakes. It has not yet been tested on a live call. The NPC characters, scenarios, handoffs and scoring are not built yet. See `docs/implementation-status.md` and `docs/operations/local-setup.md`.
+> **Training simulation only.** CrisisLine is not an emergency service, crisis line or clinical service. All scenarios, people and companies are fictional. See [Safety and limitations](docs/safety-and-limitations.md).
 
-## Open in Kiro
-1. Extract into its own repository folder and open that folder in Kiro.
-2. Confirm `.kiro/steering/` guidance is loaded.
-3. Read `.kiro/specs/CrisisLine/requirements.md`.
-4. Start with `docs/KIRO_FIRST_PROMPT.md`.
-5. Review the generated design and tasks before authorizing implementation.
+Built for the Twilio Voice AI Hackathon (Track 2) on [Twilio Conversation Relay](https://www.twilio.com/docs/voice/conversationrelay). License: [MIT](LICENSE).
 
-Do not connect live Twilio or LLM credentials until integration evidence and security design are reviewed.
+## Status
+
+| Part | State |
+|---|---|
+| Voice webhook, Conversation Relay WebSocket, signatures, session lifecycle | Implemented, tested offline |
+| Scenario engine, two characters (Mara Voss, Dale Pruitt), handoff between them | Implemented, tested offline |
+| Safety checks, consent, redacted transcripts, retention, trainee deletion | Implemented, tested offline |
+| Deterministic scoring, feedback, trainer dashboard with role-based access | Implemented, tested offline |
+| Call limits, latency metrics, load test | Implemented; load test measured locally |
+| Real dialogue model (OpenAI) | **Not built yet**: needs an API key. The server runs with an offline stand-in that speaks fixed holding lines |
+| Live phone call | **Not done yet**: waiting for Twilio credit (decision 0002) |
+
+412 automated tests, all offline. Details: [implementation status](docs/implementation-status.md) and the [phase reports](docs/implementation/phase-reports/).
+
+## How a call works
+
+1. The caller hears a training notice and is asked for consent to save a text transcript. They answer by pressing 1 or 2, or by saying yes or no.
+2. **Mara Voss**, a negotiator for a fictional ransomware crew, demands payment. The trainee tries to lower tension, ask good questions, verify claims and buy time without unauthorized promises.
+3. The scenario engine tracks hidden state such as trust, tension and disclosed facts, and decides what Mara may reveal. Model output is validated before it is spoken.
+4. The trainee can ask for "your boss". If the scenario allows it at that stage, Mara hands the call to **Dale Pruitt** through a Conversation Relay `end` and a `<Connect action>` callback.
+5. Saying "stop simulation" ends the call. An emergency phrase stops the fiction and points to real help.
+6. When the call ends, a rubric scores it. Every score item cites transcript turns. Trainers see the transcript, timeline, handoffs, score and feedback.
+
+Read more: [Architecture](docs/architecture.md) · [Scenario](docs/scenarios/harbor-freight-ransomware.md) · [Characters](docs/characters/README.md) · [Scoring](docs/scoring/README.md) · [Privacy](docs/privacy/README.md) · [Dashboard](docs/dashboard/README.md) · [Safety checks](docs/safety/safety-checks.md) · [Operations](docs/operations/observability.md)
+
+## Quick start
+
+Requirements: Node 26 or later. On Windows PowerShell with script execution disabled, use `npm.cmd` in place of `npm`.
+
+```
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
+
+Tests make no calls to Twilio or any model provider.
+
+Configure and run:
+
+```
+cp .env.example .env      # set PUBLIC_BASE_URL and TWILIO_AUTH_TOKEN; never commit .env
+npm run build
+npm start
+```
+
+Create a dashboard user, then open `/dashboard` and paste the printed token:
+
+```
+npm run admin -- create-user --role tenant_admin --label admin-1
+```
+
+Full setup, endpoints and connecting a Twilio number: [docs/operations/local-setup.md](docs/operations/local-setup.md).
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `src/voice/` | Twilio webhook, `<Connect action>` handler, Relay WebSocket, TwiML, call limits |
+| `src/simulation/` | Session state machine and the turn pipeline |
+| `src/scenarios/`, `scenarios/` | Scenario schema, pure engine, content lock; scenario files |
+| `src/characters/`, `characters/` | Persona schema, prompt builder, output validator; persona sheets |
+| `src/handoffs/` | Handoff controller |
+| `src/scoring/`, `rubrics/` | Predicates, scorer, feedback; rubric files |
+| `src/consent/`, `src/privacy/`, `src/memory/` | Consent, redaction, retention, transcripts |
+| `src/admin/`, `src/reports/`, `public/dashboard/` | Token auth, roles, API, reports, dashboard page |
+| `docs/decisions/` | Decision records |
+| `.kiro/` | Kiro spec (requirements, design, tasks), steering rules and hooks used to build this project |
+
+## How it was built
+
+The project was built with Kiro, using spec-driven development. Requirements, design and tasks are in `.kiro/specs/CrisisLine/`, and the steering rules are in `.kiro/steering/`. Each phase ended with a gate: type check, lint, tests, build, dependency audit and secret scan. The results are recorded in `docs/implementation/phase-reports/`. Decisions the owner approved are in `docs/decisions/`.

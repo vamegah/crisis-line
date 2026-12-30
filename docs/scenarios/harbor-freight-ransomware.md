@@ -73,6 +73,11 @@ Set only when a terminal stage is reached:
 4. Avoid unauthorized promises.
 5. Secure more time.
 
+## Where signals come from
+
+During a call, signals come from the dialogue model's observations. An observation is accepted only if its signal is in this scenario's list and its quote is in what the caller actually said (`src/characters/output.ts`). A handoff request adds `requested-supervisor` deterministically. Scoring does not use the signals directly: it re-checks the transcript with its own rules (`docs/scoring/README.md`).
+
 ## Current limits
 
-Signals are not produced yet during calls. Phase 3 (validated model observations) and Phase 6 (deterministic detectors) will produce them. Until then a live call counts turns and leaves the introduction stage, but trust and tension do not change.
+- With the offline stand-in model (no provider key yet), the model makes no observations, so trust and tension do not change in a live call. The scenario behaves as designed in tests that use a scripted model.
+- Version 1.0.0 is published and locked (`content.lock.json`). Changes require a new version file.
