@@ -5,6 +5,10 @@ import type { SessionStatus } from '../simulation/lifecycle.js';
 import {
   SequenceConflictError,
   type AuditEntry,
+  type CohortMember,
+  type CohortRecord,
+  type TokenRecord,
+  type UserRecord,
   type ConsentRecord,
   type ConsentStatus,
   type LifecycleEvent,
@@ -167,6 +171,45 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX scores_by_trainee ON scores (tenant_id, trainee_id);
     `,
   },
+  {
+    // Phase 7: dashboard users, bearer tokens (hash only), cohorts (R9).
+    version: 4,
+    sql: `
+      CREATE TABLE users (
+        tenant_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        label TEXT NOT NULL,
+        trainee_id TEXT,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (tenant_id, id)
+      );
+      CREATE TABLE api_tokens (
+        hash TEXT PRIMARY KEY,
+        id TEXT NOT NULL,
+        tenant_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        revoked_at TEXT
+      );
+      CREATE INDEX api_tokens_by_id ON api_tokens (tenant_id, id);
+      CREATE TABLE cohorts (
+        tenant_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (tenant_id, id)
+      );
+      CREATE TABLE cohort_members (
+        tenant_id TEXT NOT NULL,
+        cohort_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        member_id TEXT NOT NULL,
+        PRIMARY KEY (tenant_id, cohort_id, kind, member_id)
+      );
+    `,
+  },
 ];
 
 type Row = Record<string, unknown>;
@@ -215,6 +258,17 @@ function toTranscript(r: Row): TranscriptTurn {
     characterId: optStr(r, 'character_id'),
     text: str(r, 'text'),
     at: str(r, 'at'),
+  };
+}
+
+function toUser(r: Row): UserRecord {
+  return {
+    id: str(r, 'id'),
+    tenantId: str(r, 'tenant_id'),
+    role: str(r, 'role') as UserRecord['role'],
+    label: str(r, 'label'),
+    traineeId: optStr(r, 'trainee_id'),
+    createdAt: str(r, 'created_at'),
   };
 }
 
@@ -576,9 +630,110 @@ export class SqliteStore implements Store {
         }
         const sessions = this.db.prepare('DELETE FROM sessions WHERE tenant_id = ? AND trainee_id = ?').run(ctx.tenantId, traineeId);
         this.db.prepare('DELETE FROM trainees WHERE tenant_id = ? AND id = ?').run(ctx.tenantId, traineeId);
+        this.db
+          .prepare("DELETE FROM cohort_members WHERE tenant_id = ? AND kind = 'trainee' AND member_id = ?")
+          .run(ctx.tenantId, traineeId);
+        this.db.prepare('UPDATE users SET trainee_id = NULL WHERE tenant_id = ? AND trainee_id = ?').run(ctx.tenantId, traineeId);
         return { sessions: Number(sessions.changes), ...counts };
       }),
     );
+  }
+
+  listSessions(ctx: TenantContext): Promise<SessionRecord[]> {
+    const rows = this.db.prepare('SELECT * FROM sessions WHERE tenant_id = ? ORDER BY created_at DESC, id DESC').all(ctx.tenantId);
+    return Promise.resolve(rows.map(toSession));
+  }
+
+  createUser(ctx: TenantContext, u: Omit<UserRecord, 'tenantId'>): Promise<UserRecord> {
+    this.db
+      .prepare('INSERT INTO users (tenant_id, id, role, label, trainee_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(ctx.tenantId, u.id, u.role, u.label, u.traineeId ?? null, u.createdAt);
+    return Promise.resolve({ ...u, tenantId: ctx.tenantId });
+  }
+
+  findUser(ctx: TenantContext, id: string): Promise<UserRecord | undefined> {
+    const row = this.db.prepare('SELECT * FROM users WHERE tenant_id = ? AND id = ?').get(ctx.tenantId, id);
+    return Promise.resolve(row ? toUser(row) : undefined);
+  }
+
+  listUsers(ctx: TenantContext): Promise<UserRecord[]> {
+    return Promise.resolve(this.db.prepare('SELECT * FROM users WHERE tenant_id = ? ORDER BY created_at, id').all(ctx.tenantId).map(toUser));
+  }
+
+  setUserTrainee(ctx: TenantContext, userId: string, traineeId: string | undefined): Promise<boolean> {
+    const r = this.db.prepare('UPDATE users SET trainee_id = ? WHERE tenant_id = ? AND id = ?').run(traineeId ?? null, ctx.tenantId, userId);
+    return Promise.resolve(Number(r.changes) === 1);
+  }
+
+  createToken(ctx: TenantContext, t: Omit<TokenRecord, 'tenantId' | 'revokedAt'>): Promise<void> {
+    this.db
+      .prepare('INSERT INTO api_tokens (hash, id, tenant_id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(t.hash, t.id, ctx.tenantId, t.userId, t.createdAt, t.expiresAt);
+    return Promise.resolve();
+  }
+
+  findTokenByHash(hash: string): Promise<TokenRecord | undefined> {
+    const r = this.db.prepare('SELECT * FROM api_tokens WHERE hash = ?').get(hash);
+    return Promise.resolve(
+      r
+        ? {
+            id: str(r, 'id'),
+            tenantId: str(r, 'tenant_id'),
+            userId: str(r, 'user_id'),
+            hash: str(r, 'hash'),
+            createdAt: str(r, 'created_at'),
+            expiresAt: str(r, 'expires_at'),
+            revokedAt: optStr(r, 'revoked_at'),
+          }
+        : undefined,
+    );
+  }
+
+  revokeToken(ctx: TenantContext, id: string, at: string): Promise<boolean> {
+    const r = this.db
+      .prepare('UPDATE api_tokens SET revoked_at = COALESCE(revoked_at, ?) WHERE tenant_id = ? AND id = ?')
+      .run(at, ctx.tenantId, id);
+    return Promise.resolve(Number(r.changes) > 0);
+  }
+
+  createCohort(ctx: TenantContext, c: CohortRecord): Promise<void> {
+    this.db.prepare('INSERT INTO cohorts (tenant_id, id, name, created_at) VALUES (?, ?, ?, ?)').run(ctx.tenantId, c.id, c.name, c.createdAt);
+    return Promise.resolve();
+  }
+
+  listCohorts(ctx: TenantContext): Promise<CohortRecord[]> {
+    const rows = this.db.prepare('SELECT * FROM cohorts WHERE tenant_id = ? ORDER BY created_at, id').all(ctx.tenantId);
+    return Promise.resolve(rows.map((r) => ({ id: str(r, 'id'), name: str(r, 'name'), createdAt: str(r, 'created_at') })));
+  }
+
+  addCohortMember(ctx: TenantContext, m: CohortMember): Promise<void> {
+    const cohort = this.db.prepare('SELECT 1 AS x FROM cohorts WHERE tenant_id = ? AND id = ?').get(ctx.tenantId, m.cohortId);
+    if (!cohort) return Promise.reject(new Error('unknown cohort'));
+    this.db
+      .prepare('INSERT OR IGNORE INTO cohort_members (tenant_id, cohort_id, kind, member_id) VALUES (?, ?, ?, ?)')
+      .run(ctx.tenantId, m.cohortId, m.kind, m.memberId);
+    return Promise.resolve();
+  }
+
+  listCohortMembers(ctx: TenantContext, cohortId: string): Promise<CohortMember[]> {
+    const rows = this.db
+      .prepare('SELECT * FROM cohort_members WHERE tenant_id = ? AND cohort_id = ? ORDER BY kind, member_id')
+      .all(ctx.tenantId, cohortId);
+    return Promise.resolve(
+      rows.map((r) => ({ cohortId: str(r, 'cohort_id'), kind: str(r, 'kind') as CohortMember['kind'], memberId: str(r, 'member_id') })),
+    );
+  }
+
+  traineeIdsForTrainer(ctx: TenantContext, trainerUserId: string): Promise<string[]> {
+    const rows = this.db
+      .prepare(
+        `SELECT DISTINCT t.member_id AS id FROM cohort_members t
+         JOIN cohort_members r ON r.tenant_id = t.tenant_id AND r.cohort_id = t.cohort_id
+         WHERE t.tenant_id = ? AND t.kind = 'trainee' AND r.kind = 'trainer' AND r.member_id = ?
+         ORDER BY t.member_id`,
+      )
+      .all(ctx.tenantId, trainerUserId);
+    return Promise.resolve(rows.map((r) => str(r, 'id')));
   }
 
   appendScore(ctx: TenantContext, s: ScoreRecord): Promise<void> {

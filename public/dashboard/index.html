@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CrisisLine dashboard (SIMULATION)</title>
+    <link rel="stylesheet" href="/dashboard/style.css" />
+    <script type="module" src="/dashboard/app.js"></script>
+  </head>
+  <body>
+    <div class="simulation-banner" role="note">SIMULATION: training data with fictional scenarios. Not a crisis or emergency service.</div>
+    <header>
+      <h1>CrisisLine trainer dashboard</h1>
+      <p id="whoami" aria-live="polite"></p>
+    </header>
+    <main>
+      <section id="login">
+        <h2>Sign in</h2>
+        <form id="login-form">
+          <label for="token">Access token</label>
+          <input id="token" name="token" type="password" autocomplete="off" required />
+          <button type="submit">Sign in</button>
+        </form>
+        <p class="hint">Tokens are issued by your administrator. The token is kept only in this browser tab.</p>
+        <p id="login-error" class="error" role="alert"></p>
+      </section>
+      <section id="app" hidden>
+        <nav>
+          <button type="button" data-view="sessions">Sessions</button>
+          <button type="button" data-view="cohort">Cohort report</button>
+          <button type="button" data-view="scenarios">Scenarios</button>
+          <button type="button" id="logout">Sign out</button>
+        </nav>
+        <div id="view"></div>
+      </section>
+    </main>
+  </body>
+</html>

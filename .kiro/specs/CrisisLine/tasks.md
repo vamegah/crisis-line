@@ -105,13 +105,13 @@ Dep: Phase 5 approved.
 
 Dep: Phase 6 approved. Q3 answered.
 
-- [ ] **P7.1** Auth mechanism and RBAC middleware [decision needed]. Req: R9.4, R9.5. Security: High.
-- [ ] **P7.2** Read API for scenarios, sessions, transcript, timeline, handoffs, scores. Req: R9.1, R9.2. Dep: P7.1.
-- [ ] **P7.3** Scenario versioning and publish flow. Req: R9.7. Dep: P7.1.
-- [ ] **P7.4** Trainee and cohort reports. Req: R9.6. Dep: P7.2.
-- [ ] **P7.5** UI with SIMULATION label. Req: R2.4. Dep: P7.2.
-- [ ] **P7.6** Reconciliation and role-denial tests. Req: R9.3, R9.4. Dep: P7.2.
-- [ ] **P7.G** Phase gate. STOP.
+- [x] **P7.1** Auth mechanism and RBAC middleware [decision 0006]. Req: R9.4, R9.5. Security: High.
+- [x] **P7.2** Read API for scenarios, sessions, transcript, timeline, handoffs, scores. Req: R9.1, R9.2. Dep: P7.1.
+- [x] **P7.3** Scenario versioning and publish flow. Req: R9.7. Dep: P7.1.
+- [x] **P7.4** Trainee and cohort reports. Req: R9.6. Dep: P7.2.
+- [x] **P7.5** UI with SIMULATION label. Req: R2.4. Dep: P7.2.
+- [x] **P7.6** Reconciliation and role-denial tests. Req: R9.3, R9.4. Dep: P7.2.
+- [x] **P7.G** Phase gate. STOP. Passed 2026-12-29 on offline evidence (docs/implementation/phase-reports/phase-7.md).
 
 ## Phase 8 — End-to-end and resilience (R10)
 

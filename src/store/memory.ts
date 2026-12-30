@@ -1,6 +1,10 @@
 import {
   SequenceConflictError,
   type AuditEntry,
+  type CohortMember,
+  type CohortRecord,
+  type TokenRecord,
+  type UserRecord,
   type ConsentRecord,
   type LifecycleEvent,
   type NewSessionInput,
@@ -33,6 +37,10 @@ export class InMemorySessionRepository implements Store {
   private readonly audit = new Map<string, AuditEntry[]>(); // key: tenant
   private readonly auditSeq = new Map<string, number>(); // key: tenant
   private readonly scores: { tenant: string; record: ScoreRecord }[] = []; // insertion order
+  private readonly users = new Map<string, UserRecord>(); // key: tenant|id
+  private readonly tokens = new Map<string, TokenRecord>(); // key: hash
+  private readonly cohorts = new Map<string, CohortRecord[]>(); // key: tenant
+  private readonly members = new Map<string, CohortMember[]>(); // key: tenant
   private available = true;
 
   /** Test hook: simulate the store going down. */
@@ -288,7 +296,111 @@ export class InMemorySessionRepository implements Store {
       this.summaries.delete(sk);
     }
     this.trainees.delete(`${ctx.tenantId}|${traineeId}`);
+    this.members.set(
+      ctx.tenantId,
+      (this.members.get(ctx.tenantId) ?? []).filter((m) => !(m.kind === 'trainee' && m.memberId === traineeId)),
+    );
+    for (const [key, u] of this.users) {
+      if (u.tenantId === ctx.tenantId && u.traineeId === traineeId) this.users.set(key, { ...u, traineeId: undefined });
+    }
     return Promise.resolve(counts);
+  }
+
+  listSessions(ctx: TenantContext): Promise<SessionRecord[]> {
+    this.check();
+    const out = [...this.sessions.values()].filter((s) => s.tenantId === ctx.tenantId).map((s) => ({ ...s }));
+    return Promise.resolve(out.sort((a, b) => (a.createdAt === b.createdAt ? (a.id < b.id ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1)));
+  }
+
+  createUser(ctx: TenantContext, user: Omit<UserRecord, 'tenantId'>): Promise<UserRecord> {
+    this.check();
+    const key = `${ctx.tenantId}|${user.id}`;
+    if (this.users.has(key)) return Promise.reject(new Error('duplicate user id'));
+    const stored: UserRecord = { ...user, tenantId: ctx.tenantId };
+    this.users.set(key, stored);
+    return Promise.resolve({ ...stored });
+  }
+
+  findUser(ctx: TenantContext, id: string): Promise<UserRecord | undefined> {
+    this.check();
+    const u = this.users.get(`${ctx.tenantId}|${id}`);
+    return Promise.resolve(u ? { ...u } : undefined);
+  }
+
+  listUsers(ctx: TenantContext): Promise<UserRecord[]> {
+    this.check();
+    return Promise.resolve([...this.users.values()].filter((u) => u.tenantId === ctx.tenantId).map((u) => ({ ...u })));
+  }
+
+  setUserTrainee(ctx: TenantContext, userId: string, traineeId: string | undefined): Promise<boolean> {
+    this.check();
+    const key = `${ctx.tenantId}|${userId}`;
+    const u = this.users.get(key);
+    if (!u) return Promise.resolve(false);
+    this.users.set(key, { ...u, traineeId });
+    return Promise.resolve(true);
+  }
+
+  createToken(ctx: TenantContext, token: Omit<TokenRecord, 'tenantId' | 'revokedAt'>): Promise<void> {
+    this.check();
+    if (this.tokens.has(token.hash)) return Promise.reject(new Error('duplicate token'));
+    this.tokens.set(token.hash, { ...token, tenantId: ctx.tenantId, revokedAt: undefined });
+    return Promise.resolve();
+  }
+
+  findTokenByHash(hash: string): Promise<TokenRecord | undefined> {
+    this.check();
+    const t = this.tokens.get(hash);
+    return Promise.resolve(t ? { ...t } : undefined);
+  }
+
+  revokeToken(ctx: TenantContext, id: string, at: string): Promise<boolean> {
+    this.check();
+    for (const [hash, t] of this.tokens) {
+      if (t.tenantId === ctx.tenantId && t.id === id) {
+        this.tokens.set(hash, { ...t, revokedAt: t.revokedAt ?? at });
+        return Promise.resolve(true);
+      }
+    }
+    return Promise.resolve(false);
+  }
+
+  createCohort(ctx: TenantContext, cohort: CohortRecord): Promise<void> {
+    this.check();
+    const list = this.cohorts.get(ctx.tenantId) ?? [];
+    if (list.some((c) => c.id === cohort.id)) return Promise.reject(new Error('duplicate cohort id'));
+    this.cohorts.set(ctx.tenantId, [...list, { ...cohort }]);
+    return Promise.resolve();
+  }
+
+  listCohorts(ctx: TenantContext): Promise<CohortRecord[]> {
+    this.check();
+    return Promise.resolve((this.cohorts.get(ctx.tenantId) ?? []).map((c) => ({ ...c })));
+  }
+
+  addCohortMember(ctx: TenantContext, member: CohortMember): Promise<void> {
+    this.check();
+    const list = this.members.get(ctx.tenantId) ?? [];
+    if (!(this.cohorts.get(ctx.tenantId) ?? []).some((c) => c.id === member.cohortId)) {
+      return Promise.reject(new Error('unknown cohort'));
+    }
+    if (!list.some((m) => m.cohortId === member.cohortId && m.kind === member.kind && m.memberId === member.memberId)) {
+      this.members.set(ctx.tenantId, [...list, { ...member }]);
+    }
+    return Promise.resolve();
+  }
+
+  listCohortMembers(ctx: TenantContext, cohortId: string): Promise<CohortMember[]> {
+    this.check();
+    return Promise.resolve((this.members.get(ctx.tenantId) ?? []).filter((m) => m.cohortId === cohortId).map((m) => ({ ...m })));
+  }
+
+  traineeIdsForTrainer(ctx: TenantContext, trainerUserId: string): Promise<string[]> {
+    this.check();
+    const list = this.members.get(ctx.tenantId) ?? [];
+    const cohorts = new Set(list.filter((m) => m.kind === 'trainer' && m.memberId === trainerUserId).map((m) => m.cohortId));
+    const ids = list.filter((m) => m.kind === 'trainee' && cohorts.has(m.cohortId)).map((m) => m.memberId);
+    return Promise.resolve([...new Set(ids)].sort());
   }
 
   ping(): Promise<void> {

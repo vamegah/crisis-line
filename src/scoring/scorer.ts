@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { canonicalJson, sha256Hex } from '../util/canonical.js';
 import type { EvidenceTurn, ScoringEvidence } from './evidence.js';
 import { PREDICATES } from './predicates.js';
 import type { Rubric, RubricDimension } from './rubric.js';
@@ -163,18 +163,8 @@ export function scoreEvidence(rubric: Rubric, scenario: { id: string; version: s
   return { ...base, status: 'scored', reason: undefined, outcome, overall, dimensions, suggestions: decisions };
 }
 
-/** Stable JSON: object keys sorted, so equal results serialize identically. */
-export function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  if (value !== null && typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
-  }
-  return JSON.stringify(value);
-}
+export { canonicalJson };
 
 export function resultHash(result: ScoreResult): string {
-  return createHash('sha256').update(canonicalJson(result)).digest('hex');
+  return sha256Hex(canonicalJson(result));
 }

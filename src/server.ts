@@ -4,7 +4,8 @@ import { loadPersonaDirectory } from './characters/persona.js';
 import { ConfigError, loadConfig, secretValues } from './config/env.js';
 import { createLogger } from './observability/logger.js';
 import { loadScenarioDirectory } from './scenarios/registry.js';
-import { loadRubricDirectory } from './scoring/rubric.js';
+import { readLock, verifyContentLock } from './scenarios/content-lock.js';
+import { loadRubricDirectory, RubricRegistry } from './scoring/rubric.js';
 import { SqliteStore } from './store/sqlite.js';
 
 async function main(): Promise<void> {
@@ -24,12 +25,20 @@ async function main(): Promise<void> {
   const registry = loadScenarioDirectory();
   const personas = loadPersonaDirectory(registry);
   // Invalid rubric files also stop startup.
-  const rubrics = loadRubricDirectory(registry);
+  const allRubrics = loadRubricDirectory(registry);
+  // Published content must be unchanged (AC9.7). Only published scenario and rubric versions are used.
+  const lock = readLock();
+  const lockIssues = verifyContentLock(lock);
+  if (lockIssues.length > 0) throw new Error(`content lock check failed:\n- ${lockIssues.join('\n- ')}`);
+  const publishedScenarios = new Set(Object.keys(lock.scenarios));
+  const defaultKey = `${config.defaultScenario.id}@${config.defaultScenario.version}`;
+  if (!publishedScenarios.has(defaultKey)) throw new Error(`default scenario ${defaultKey} is not published`);
+  const rubrics = new RubricRegistry(allRubrics.list().filter((r) => `${r.id}@${r.version}` in lock.rubrics));
   // Only the offline stand-in exists until a provider is chosen (open question Q2).
   const model = new OfflineDialogueModel();
   logger.warn('DIALOGUE_PROVIDER=offline: the character gives fixed holding lines and does not understand the caller');
   const store = new SqliteStore(config.databasePath);
-  const { app } = await buildApp({ config, logger, store, registry, personas, rubrics, model });
+  const { app } = await buildApp({ config, logger, store, registry, personas, rubrics, publishedScenarios, model });
   app.addHook('onClose', (_instance, done) => {
     store.close();
     done();
