@@ -31,6 +31,7 @@ Trainers list scenarios (AC9.1) but cannot read hidden facts; that needs Scenari
 ## Cohorts and trainee links
 
 - `create-cohort --name ...`, then `add-to-cohort --cohort <id> --trainer <userId>` or `--trainee <traineeId>` or `--trainee-user <userId>`.
+- Optional, for judging only: `AUTO_ENROLL_COHORT_ID=<cohortId>` adds every caller's trainee to that cohort automatically (decision 0008). Off by default.
 - `link-trainee --user <userId> --phone <+E164>` links a trainee login to their calls. It derives the same pseudonymous key that calls use (needs `TRAINEE_KEY_SECRET`). The number is not stored, but it may remain in shell history.
 
 ## Reports

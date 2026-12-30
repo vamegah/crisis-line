@@ -7,7 +7,7 @@ Requirement AC12.3: under three minutes, with a live call in the first 10 to 15 
 2. A live call passes end to end (tasks P1.13, P4.5, P8.6).
 3. A dashboard user and a trainer in the trainee's cohort exist (`npm run admin -- ...`).
 
-**Open decision for the owner:** the spoken opening (training notice plus consent question) takes about 30 seconds. To keep the live call in the first 15 seconds, the video should start with the call already dialing, show the notice beginning, then use a visible, captioned cut ("training notice and consent question shortened for the video") to the first exchange. The other option is to let the greeting be skipped with a key press (`CR_WELCOME_GREETING_INTERRUPTIBLE=dtmf`). I advise against that, because the notice is a safety control.
+**Opening (decision 0008):** the spoken opening (training notice plus consent question) takes about 30 seconds. The video starts with the call already dialing, shows the notice beginning, then uses a visible, captioned cut to the first exchange. The product itself is unchanged: the notice stays complete and non-interruptible.
 
 | Time | Screen | Audio | Point made |
 |---|---|---|---|

@@ -178,7 +178,33 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     const key = callerKey(secret, from);
     if (key === undefined) return undefined;
     const trainee = await deps.store.getOrCreateTrainee(tenant, { callerKey: key, newId: newId(), now: clock.now().toISOString() });
+    await autoEnroll(trainee.id);
     return trainee.id;
+  };
+  /**
+   * Decision 0008: optionally put every caller's trainee into one cohort, so a trainer token
+   * (judges) sees calls right away. Off unless AUTO_ENROLL_COHORT_ID is set. A failure is
+   * logged and never blocks the call.
+   */
+  const autoEnroll = async (traineeId: string): Promise<void> => {
+    const cohortId = config.autoEnrollCohortId;
+    if (cohortId === undefined) return;
+    const correlationId = `job-enroll-${randomUUID()}`;
+    try {
+      const members = await deps.store.listCohortMembers(tenant, cohortId);
+      if (members.some((m) => m.kind === 'trainee' && m.memberId === traineeId)) return;
+      await deps.store.addCohortMember(tenant, { cohortId, kind: 'trainee', memberId: traineeId });
+      await deps.store.appendAudit(tenant, {
+        actor: 'system:auto-enroll',
+        action: 'cohort.member_added',
+        target: `cohort:${cohortId}`,
+        details: JSON.stringify({ kind: 'trainee', memberId: traineeId }),
+        correlationId,
+        at: clock.now().toISOString(),
+      });
+    } catch (err) {
+      deps.logger.warn({ err, correlationId, cohortId }, 'auto-enroll into cohort failed; call continues');
+    }
   };
 
   registerHealthRoutes(app, { repo: deps.store });
@@ -242,6 +268,9 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     });
   }
   if (secret === undefined) deps.logger.warn('TRAINEE_KEY_SECRET not set: calls are not linked to trainees');
+  if (config.autoEnrollCohortId !== undefined) {
+    deps.logger.warn({ cohortId: config.autoEnrollCohortId }, 'AUTO_ENROLL_COHORT_ID set: every caller joins this cohort');
+  }
 
   deps.logger.info({ model: deps.model.name }, 'dialogue model configured');
   return { app, sessions, scenarios, dialogue, memory, handoffs, consent, transcripts, retention, scoring, metrics, limiter };
