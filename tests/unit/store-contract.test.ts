@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { closePgStores, openPgStore } from '../pg.js';
 import { InMemorySessionRepository } from '../../src/store/memory.js';
 import { SqliteStore } from '../../src/store/sqlite.js';
 import { SequenceConflictError, type Store, type StoredScenarioEvent } from '../../src/store/types.js';
@@ -36,11 +37,12 @@ function scenarioEvent(sessionId: string, seq: number): StoredScenarioEvent {
 }
 
 const sqliteStores: SqliteStore[] = [];
+afterEach(closePgStores);
 afterEach(() => {
   for (const s of sqliteStores.splice(0)) s.close();
 });
 
-const factories: [string, () => Store][] = [
+const factories: [string, () => Store | Promise<Store>][] = [
   ['in-memory', () => new InMemorySessionRepository()],
   [
     'sqlite',
@@ -50,11 +52,13 @@ const factories: [string, () => Store][] = [
       return s;
     },
   ],
+  // G12: the PostgreSQL store on pg-mem, or on real PostgreSQL with DATABASE_URL_TEST.
+  ['postgres', async () => (await openPgStore()).store],
 ];
 
 describe.each(factories)('store contract: %s (P2.7, AC7.1, AC7.3)', (_name, make) => {
   it('creates a session once per (tenant, callSid) and records the scenario version', async () => {
-    const store = make();
+    const store = await make();
     const first = await store.getOrCreateByCallSid(A, newSession(1));
     const again = await store.getOrCreateByCallSid(A, newSession(1, 'other-id'));
     expect(first.created).toBe(true);
@@ -64,7 +68,7 @@ describe.each(factories)('store contract: %s (P2.7, AC7.1, AC7.3)', (_name, make
   });
 
   it('saves and reads back session changes', async () => {
-    const store = make();
+    const store = await make();
     const { session } = await store.getOrCreateByCallSid(A, newSession(1));
     session.status = 'ENDED';
     session.endReason = 'done';
@@ -76,7 +80,7 @@ describe.each(factories)('store contract: %s (P2.7, AC7.1, AC7.3)', (_name, make
   });
 
   it('never returns another tenant\'s data', async () => {
-    const store = make();
+    const store = await make();
     const { session } = await store.getOrCreateByCallSid(A, newSession(1));
     await store.appendEvent(A, { sessionId: 's-1', type: 't', from: undefined, to: 'CREATED', reason: 'r', correlationId: 'c', at: NOW });
     await store.appendScenarioEvent(A, scenarioEvent('s-1', 1));
@@ -93,7 +97,7 @@ describe.each(factories)('store contract: %s (P2.7, AC7.1, AC7.3)', (_name, make
   });
 
   it('numbers lifecycle events without gaps per session (AC3.8)', async () => {
-    const store = make();
+    const store = await make();
     await store.getOrCreateByCallSid(A, newSession(1));
     for (let i = 0; i < 3; i++) {
       await store.appendEvent(A, { sessionId: 's-1', type: 't', from: undefined, to: undefined, reason: 'r', correlationId: 'c', at: NOW });
@@ -102,7 +106,7 @@ describe.each(factories)('store contract: %s (P2.7, AC7.1, AC7.3)', (_name, make
   });
 
   it('stores scenario events in order and rejects a duplicate seq', async () => {
-    const store = make();
+    const store = await make();
     await store.appendScenarioEvent(A, scenarioEvent('s-1', 2));
     await store.appendScenarioEvent(A, scenarioEvent('s-1', 1));
     expect((await store.listScenarioEvents(A, 's-1')).map((e) => e.seq)).toEqual([1, 2]);
@@ -110,7 +114,7 @@ describe.each(factories)('store contract: %s (P2.7, AC7.1, AC7.3)', (_name, make
   });
 
   it('answers the readiness probe', async () => {
-    await expect(make().ping()).resolves.toBeUndefined();
+    await expect((await make()).ping()).resolves.toBeUndefined();
   });
 });
 

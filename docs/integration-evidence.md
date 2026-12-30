@@ -92,6 +92,13 @@ From https://www.twilio.com/docs/voice/conversationrelay/voice-configuration (ac
 
 Scenario version 1.1.0 uses `Google` with `en-US-Neural2-F` for Mara and `en-US-Neural2-D` for Dale, language `en-US`. UNVERIFIED until a live call: how they sound on the phone, extra cost per provider, and whether the voice set in the handoff TwiML applies cleanly to the second Relay session.
 
+### PostgreSQL store (G12)
+
+- Packages, checked on the npm registry 2026-12-30: `pg` 8.23.1 (published 2026-09-30, engines Node 16 or later), `@types/pg` 8.23.1, `pg-mem` 3.0.14 (published 2026-02-26). `npm audit`: 0 vulnerabilities after install.
+- pg-mem describes itself as "an experimental in-memory emulation of a postgres database" with a home-made SQL parser (https://github.com/oguimbal/pg-mem, accessed 2026-12-30). It has no row-level security, so those tests run only against real PostgreSQL. pg-mem duplicate-key errors carry SQLSTATE `23505` in `code`, like `pg`.
+- Docker image: `postgres:19-alpine`, pinned to digest `sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8` (Docker Hub API, tag pushed 2026-12-17, accessed 2026-12-30).
+- Row-level security uses `ENABLE` and `FORCE ROW LEVEL SECURITY`, `CREATE POLICY ... USING ... WITH CHECK`, and `set_config(name, value, true)` for a transaction-local setting read with `current_setting(name, true)`. Superusers and roles with BYPASSRLS skip policies. These are standard PostgreSQL features; the tests run against the pinned image.
+
 ### Caveats
 
 - A mid-session voice switch for character handoff is UNVERIFIED (open question Q4).

@@ -24,6 +24,48 @@ const optionalBoolean = optionalString.pipe(
     .transform((v) => (v === undefined ? undefined : v === 'true')),
 );
 
+/**
+ * G12 store selection (decision 0013), shared by the server and the admin CLI. DATABASE_URL
+ * holds a password: messages name the variable only, and secretValues() masks it in logs.
+ */
+export type StoreConfig =
+  | { kind: 'sqlite'; path: string }
+  | { kind: 'postgres'; url: string; ssl: 'require' | 'disable'; poolMax: number };
+
+const StoreEnvSchema = z
+  .object({
+    STORE: optionalString.pipe(z.enum(['sqlite', 'postgres']).default('sqlite')),
+    DATABASE_PATH: optionalString.pipe(z.string().min(1).default('./data/crisisline.sqlite')),
+    DATABASE_URL: optionalString,
+    DATABASE_SSL: optionalString.pipe(z.enum(['require', 'disable']).default('require')),
+    DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+  })
+  .superRefine((e, ctx) => {
+    if (e.STORE !== 'postgres') return;
+    if (e.DATABASE_URL === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['DATABASE_URL'], message: 'is required when STORE=postgres' });
+      return;
+    }
+    if (!isPostgresUrl(e.DATABASE_URL)) ctx.addIssue({ code: 'custom', path: ['DATABASE_URL'], message: 'must be a postgres:// or postgresql:// URL' });
+  });
+
+function isPostgresUrl(value: string): boolean {
+  try {
+    return ['postgres:', 'postgresql:'].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
+
+export function parseStoreEnv(env: Record<string, string | undefined>): StoreConfig {
+  const parsed = StoreEnvSchema.safeParse(env);
+  if (!parsed.success) throw new ConfigError(parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`));
+  const e = parsed.data;
+  return e.STORE === 'postgres'
+    ? { kind: 'postgres', url: e.DATABASE_URL ?? '', ssl: e.DATABASE_SSL, poolMax: e.DATABASE_POOL_MAX }
+    : { kind: 'sqlite', path: e.DATABASE_PATH };
+}
+
 /** Values below are from the <ConversationRelay> TwiML reference (see docs/integration-evidence.md). */
 const interruptMode = z.enum(['none', 'dtmf', 'speech', 'any']);
 
@@ -170,6 +212,8 @@ export interface AppConfig {
   modelMaxConsecutiveFailures: number;
   dialogueProvider: 'offline';
   databasePath: string;
+  /** G12: which store the server opens. */
+  store: StoreConfig;
   defaultScenario: { id: string; version: string };
   /** Phone menu in key order. Always at least one entry; one entry means no menu. */
   scenarioMenu: { id: string; version: string }[];
@@ -191,10 +235,19 @@ export class ConfigError extends Error {
 
 export function loadConfig(env: Record<string, string | undefined>): AppConfig {
   const parsed = EnvSchema.safeParse(env);
-  if (!parsed.success) {
-    throw new ConfigError(
-      parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`),
-    );
+  const storeIssues: string[] = [];
+  let store: StoreConfig | undefined;
+  try {
+    store = parseStoreEnv(env);
+  } catch (err) {
+    if (!(err instanceof ConfigError)) throw err;
+    storeIssues.push(...err.issues);
+  }
+  if (!parsed.success || store === undefined) {
+    throw new ConfigError([
+      ...(parsed.success ? [] : parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)),
+      ...storeIssues,
+    ]);
   }
   const e = parsed.data;
   return {
@@ -231,6 +284,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     modelMaxConsecutiveFailures: e.MODEL_MAX_CONSECUTIVE_FAILURES,
     dialogueProvider: e.DIALOGUE_PROVIDER,
     databasePath: e.DATABASE_PATH,
+    store,
     defaultScenario: { id: e.DEFAULT_SCENARIO_ID, version: e.DEFAULT_SCENARIO_VERSION },
     scenarioMenu:
       e.SCENARIO_MENU === undefined
@@ -258,5 +312,13 @@ export function secretValues(config: AppConfig): string[] {
     config.traineeKeySecret ?? '',
     config.encryption.active.base64,
     ...config.encryption.previous.map((k) => k.base64),
+    ...storeSecrets(config.store),
   ].filter((s) => s.length > 0);
+}
+
+/** The database URL and its password, in raw and decoded form (G12). */
+export function storeSecrets(store: StoreConfig): string[] {
+  if (store.kind !== 'postgres') return [];
+  const password = new URL(store.url).password;
+  return [store.url, password, password === '' ? '' : decodeURIComponent(password)];
 }

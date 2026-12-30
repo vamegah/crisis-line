@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { closePgStores, openPgStore } from '../pg.js';
 import { InMemorySessionRepository } from '../../src/store/memory.js';
 import { SqliteStore } from '../../src/store/sqlite.js';
 import type { DraftRecord, Store } from '../../src/store/types.js';
@@ -7,10 +8,11 @@ import type { DraftRecord, Store } from '../../src/store/types.js';
 const A = { tenantId: 'tenant-a' };
 const B = { tenantId: 'tenant-b' };
 const sqliteStores: SqliteStore[] = [];
+afterEach(closePgStores);
 afterEach(() => {
   for (const s of sqliteStores.splice(0)) s.close();
 });
-const factories: [string, () => Store][] = [
+const factories: [string, () => Store | Promise<Store>][] = [
   ['in-memory', () => new InMemorySessionRepository()],
   [
     'sqlite',
@@ -20,6 +22,8 @@ const factories: [string, () => Store][] = [
       return s;
     },
   ],
+  // G12: the PostgreSQL store on pg-mem, or on real PostgreSQL with DATABASE_URL_TEST.
+  ['postgres', async () => (await openPgStore()).store],
 ];
 const draft = (id: string, updatedAt: string): DraftRecord => ({
   id,
@@ -38,7 +42,7 @@ const patch = (content: string) => ({ scenarioId: 'new-scenario', scenarioVersio
 
 describe.each(factories)('G11 draft store contract: %s', (_name, make) => {
   it('creates, lists newest first, and isolates drafts per tenant', async () => {
-    const store = make();
+    const store = await make();
     await store.createDraft(A, draft('d-1', '2026-12-30T10:00:00.000Z'));
     await store.createDraft(A, draft('d-2', '2026-12-30T11:00:00.000Z'));
     await expect(store.createDraft(A, draft('d-1', '2026-12-30T12:00:00.000Z'))).rejects.toThrow(/duplicate draft/);
@@ -50,7 +54,7 @@ describe.each(factories)('G11 draft store contract: %s', (_name, make) => {
   });
 
   it('saves only from the current revision, and counts revisions up', async () => {
-    const store = make();
+    const store = await make();
     await store.createDraft(A, draft('d-1', '2026-12-30T10:00:00.000Z'));
     const first = await store.updateDraft(A, 'd-1', 1, patch('{"a":1}'));
     expect(first).toMatchObject({ ok: true, draft: { revision: 2, content: '{"a":1}', scenarioVersion: '1.1.0', updatedBy: 'user:b' } });
@@ -61,7 +65,7 @@ describe.each(factories)('G11 draft store contract: %s', (_name, make) => {
   });
 
   it('marks a draft exported and deletes it', async () => {
-    const store = make();
+    const store = await make();
     await store.createDraft(A, draft('d-1', '2026-12-30T10:00:00.000Z'));
     expect(await store.markDraftExported(A, 'd-1', '2026-12-30T14:00:00.000Z')).toBe(true);
     expect(await store.getDraft(A, 'd-1')).toMatchObject({ status: 'exported', exportedAt: '2026-12-30T14:00:00.000Z' });

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { closePgStores, openPgStore } from '../pg.js';
 import { InMemorySessionRepository } from '../../src/store/memory.js';
 import { SqliteStore } from '../../src/store/sqlite.js';
 import type { Store } from '../../src/store/types.js';
@@ -9,11 +10,12 @@ const B = { tenantId: 'tenant-b' };
 const NOW = '2026-12-29T12:00:00.000Z';
 
 const sqliteStores: SqliteStore[] = [];
+afterEach(closePgStores);
 afterEach(() => {
   for (const s of sqliteStores.splice(0)) s.close();
 });
 
-const factories: [string, () => Store][] = [
+const factories: [string, () => Store | Promise<Store>][] = [
   ['in-memory', () => new InMemorySessionRepository()],
   [
     'sqlite',
@@ -23,6 +25,8 @@ const factories: [string, () => Store][] = [
       return s;
     },
   ],
+  // G12: the PostgreSQL store on pg-mem, or on real PostgreSQL with DATABASE_URL_TEST.
+  ['postgres', async () => (await openPgStore()).store],
 ];
 
 function newSession(n: number, traineeId?: string) {
@@ -70,7 +74,7 @@ describe.each(factories)('privacy store contract and isolation: %s (P5.8, AC7.3)
   const first = (ids: Record<string, string[]>, key: string) => ids[key]?.[0] ?? 'missing';
 
   it('getOrCreateTrainee is idempotent per tenant and caller key', async () => {
-    const store = make();
+    const store = await make();
     const a = await store.getOrCreateTrainee(A, { callerKey: 'k', newId: 'one', now: NOW });
     const again = await store.getOrCreateTrainee(A, { callerKey: 'k', newId: 'two', now: NOW });
     const b = await store.getOrCreateTrainee(B, { callerKey: 'k', newId: 'three', now: NOW });
@@ -78,7 +82,7 @@ describe.each(factories)('privacy store contract and isolation: %s (P5.8, AC7.3)
   });
 
   it('keeps the trainee link and saves consent status', async () => {
-    const store = make();
+    const store = await make();
     const { session } = await store.getOrCreateByCallSid(A, newSession(1, 'tr'));
     expect(session).toMatchObject({ traineeId: 'tr', consentStatus: 'pending' });
     session.consentStatus = 'granted';
@@ -87,7 +91,7 @@ describe.each(factories)('privacy store contract and isolation: %s (P5.8, AC7.3)
   });
 
   it('keeps transcript turns in write order', async () => {
-    const store = make();
+    const store = await make();
     for (const id of ['T1', 'N2', 'T3']) {
       await store.appendTranscript(A, { sessionId: 's', turnId: id, speaker: 'trainee', characterId: undefined, text: id, at: NOW });
     }
@@ -95,7 +99,7 @@ describe.each(factories)('privacy store contract and isolation: %s (P5.8, AC7.3)
   });
 
   it('a wrong tenant, trainee or session sees nothing', async () => {
-    const store = make();
+    const store = await make();
     const ids = await seed(store);
     const aSession = first(ids, 'tenant-a/t1');
     expect(await store.listTranscript(A, aSession)).toEqual([expect.objectContaining({ text: `words ${aSession}` })]);
@@ -114,7 +118,7 @@ describe.each(factories)('privacy store contract and isolation: %s (P5.8, AC7.3)
   });
 
   it('deleting a trainee affects only that trainee in that tenant', async () => {
-    const store = make();
+    const store = await make();
     const ids = await seed(store);
     expect(await store.deleteTrainee(A, 'tenant-a-t1')).toEqual({ sessions: 2, transcriptTurns: 2, consents: 2, scores: 0 });
     for (const id of ids['tenant-a/t1'] ?? []) {
@@ -132,7 +136,7 @@ describe.each(factories)('privacy store contract and isolation: %s (P5.8, AC7.3)
   });
 
   it('purges only expired rows of the given tenant', async () => {
-    const store = make();
+    const store = await make();
     const ids = await seed(store);
     const later = '2027-02-01T00:00:00.000Z';
     expect(await store.purgeExpired(A, { transcriptsBefore: later, auditBefore: later, scoresBefore: later })).toEqual({

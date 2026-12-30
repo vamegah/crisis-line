@@ -17,6 +17,7 @@
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
+    "test:pg": "node --import tsx tests/run-pg.ts",
     "scan:secrets": "powershell -NoProfile -ExecutionPolicy Bypass -File .kiro/hooks/scan-secrets.ps1",
     "audit": "npm audit --audit-level=low",
     "admin": "node --env-file-if-exists=.env dist/admin/cli.js"
@@ -24,6 +25,7 @@
   "dependencies": {
     "@fastify/formbody": "9.0.2",
     "fastify": "5.12.10",
+    "pg": "8.23.1",
     "pino": "10.4.0",
     "twilio": "6.4.1",
     "ws": "8.23.4",
@@ -32,8 +34,10 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
     "@types/ws": "8.18.2",
     "eslint": "10.17.0",
+    "pg-mem": "3.0.14",
     "tsx": "4.23.18",
     "typescript": "6.0.3",
     "typescript-eslint": "8.79.0",

@@ -96,8 +96,8 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Conversation Relay | Built | |
 | Orchestrator: FastAPI or Node.js | Built | Node.js and TypeScript (decision 0001) |
 | LLM: Claude or OpenAI, tool calling | Blocked | OpenAI chosen (decision 0003); structured JSON output is planned, method to verify against OpenAI docs |
-| Redis and PostgreSQL state store | Different by decision | SQLite via `node:sqlite`, single process (decision 0001, AD-03). **G12** if PostgreSQL is wanted |
-| PostgreSQL and S3 append-only session and audit store | Different by decision | SQLite; append-only by application convention, not immutable (AC7.7) |
+| Redis and PostgreSQL state store | Partial | PostgreSQL store with row-level security behind `STORE=postgres` (G12, decision 0013); SQLite stays the default. No Redis: call slots and rate limits stay in memory, single process |
+| PostgreSQL and S3 append-only session and audit store | Partial | SQLite or PostgreSQL (G12); append-only by application convention, not immutable (AC7.7). No S3 |
 | Dashboard with SSO, RBAC, analytics | Partial | RBAC and analytics built; SSO Deferred (EXT) |
 | interruptSensitivity, turnMinSilence, ignoreBackchannel tuning | Built | `CR_INTERRUPT_SENSITIVITY`, `CR_TURN_MIN_SILENCE_MS`, `CR_IGNORE_BACKCHANNEL`; values to tune on a live call |
 | Handoff via `end` and `<Connect action>` | Built, Blocked live | |
@@ -107,7 +107,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Category | Status | Evidence or gap |
 |---|---|---|
 | Multi-tenancy: tenant id on every row, isolated data | Built | Isolation tests on both stores |
-| Multi-tenancy: tenant-specific scenarios and API keys; row-level security | Partial | Built (G10, decision 0011): dialed number maps to a tenant; per-tenant scenario menu that also limits assignments; per-tenant settings. Not built: per-tenant API keys (dashboard tokens are per user and tenant), database RLS (SQLite; isolation in application queries), separate Twilio accounts |
+| Multi-tenancy: tenant-specific scenarios and API keys; row-level security | Partial | Built (G10, decision 0011): dialed number maps to a tenant; per-tenant scenario menu that also limits assignments; per-tenant settings. Database row-level security on PostgreSQL (G12, decision 0013); SQLite relies on application queries. Not built: per-tenant API keys (dashboard tokens are per user and tenant), separate Twilio accounts |
 | RBAC: Trainee call and own scores | Built | |
 | RBAC: Trainer assign and view cohort | Built | View and assign, own cohorts only (G6) |
 | RBAC: Scenario Author create and edit NPCs | Built | Drafts API (`drafts.read`, `drafts.write`) for Scenario Authors and Tenant Admins, per tenant (G11) |
@@ -170,7 +170,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | G9 | Encryption of transcripts at rest | Medium | DONE 2026-12-30 (env key, decision 0009) |
 | G10 | Per-tenant settings: retention, scenarios, phone number to tenant mapping | Large | DONE 2026-12-30 (decision 0011) |
 | G11 | Scenario authoring UI | Large | DONE 2026-12-30 (decision 0012) |
-| G12 | PostgreSQL store | Large | Only if SQLite is not acceptable |
+| G12 | PostgreSQL store | Large | DONE 2026-12-30 (decision 0013); `npm run test:pg` 112/112 on postgres:19-alpine |
 | G13 | Trainee PIN phone access | Medium | DONE 2026-12-30 (decision 0010) |
 
 Deferred (EXT) by decision and not started: SSO, SCORM/xAPI, SMS or email scorecards, audio recording.

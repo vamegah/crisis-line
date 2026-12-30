@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { closePgStores, openPgStore } from '../pg.js';
+
+afterEach(closePgStores);
 import { RetentionService } from '../../src/privacy/retention.js';
 import type { ScoreResult } from '../../src/scoring/scorer.js';
 import { SqliteStore } from '../../src/store/sqlite.js';
@@ -125,10 +128,12 @@ describe('score retention and deletion (P6.6, AC7.4, AC7.5)', () => {
   });
 
   it.each([
-    ['in-memory', () => new InMemorySessionRepository()],
-    ['sqlite', () => new SqliteStore(':memory:')],
+    ['in-memory', (): Store | Promise<Store> => new InMemorySessionRepository()],
+    ['sqlite', (): Store | Promise<Store> => new SqliteStore(':memory:')],
+    // G12: the PostgreSQL store on pg-mem, or on real PostgreSQL with DATABASE_URL_TEST.
+    ['postgres', async (): Promise<Store> => (await openPgStore()).store],
   ] as const)('deleting a trainee deletes their scores only (%s)', async (_name, make) => {
-    const repo: Store = make();
+    const repo = await make();
     const stack = makeStack({ repo });
     const a = await call({ consent: 'granted', traineeId: 'trainee-1', n: 1, stack });
     const b = await call({ consent: 'granted', traineeId: 'trainee-2', n: 2, stack });

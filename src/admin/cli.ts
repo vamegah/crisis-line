@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { generateKey } from '../privacy/encryption.js';
 import { publishRubric, publishScenario, readLock, verifyContentLock, writeLock } from '../scenarios/content-lock.js';
-import { SqliteStore } from '../store/sqlite.js';
+import { parseStoreEnv } from '../config/env.js';
+import { openStore } from '../store/open.js';
 import { exportDraft } from '../authoring/export.js';
 import { DEFAULT_CONTENT_DIRS } from '../scenarios/content-lock.js';
 import { loadScenarioDirectory } from '../scenarios/registry.js';
@@ -28,7 +29,7 @@ import {
 
 /**
  * Admin command line (decision 0006). Usage: `npm run admin -- <command> [options]`.
- * Reads DATABASE_PATH, DEFAULT_TENANT_ID and TRAINEE_KEY_SECRET from the environment.
+ * Reads STORE, DATABASE_PATH or DATABASE_URL, DEFAULT_TENANT_ID and TRAINEE_KEY_SECRET from the environment.
  * Tokens are printed once; store them safely. Phone numbers passed to link-trainee may stay in
  * shell history: clear it afterwards.
  */
@@ -119,7 +120,9 @@ async function main(argv: string[]): Promise<number> {
     return issues.length === 0 ? 0 : 1;
   }
 
-  const store = new SqliteStore(process.env.DATABASE_PATH ?? './data/crisisline.sqlite');
+  // G12: the same store as the server (STORE, DATABASE_PATH or DATABASE_URL).
+  const opened = await openStore(parseStoreEnv(process.env));
+  const store = opened.store;
   try {
     const defaultTenantId = nonEmpty(process.env.DEFAULT_TENANT_ID) ?? 'demo-tenant';
     const a: AdminContext = {
@@ -226,7 +229,7 @@ async function main(argv: string[]): Promise<number> {
         return command === undefined || command === 'help' ? 0 : 1;
     }
   } finally {
-    store.close();
+    await opened.close();
   }
 }
 

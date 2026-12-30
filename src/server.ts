@@ -6,7 +6,7 @@ import { createLogger } from './observability/logger.js';
 import { loadScenarioDirectory } from './scenarios/registry.js';
 import { readLock, verifyContentLock } from './scenarios/content-lock.js';
 import { loadRubricDirectory, RubricRegistry } from './scoring/rubric.js';
-import { SqliteStore } from './store/sqlite.js';
+import { openStore } from './store/open.js';
 
 async function main(): Promise<void> {
   let config;
@@ -37,11 +37,11 @@ async function main(): Promise<void> {
   // Only the offline stand-in exists until a provider is chosen (open question Q2).
   const model = new OfflineDialogueModel();
   logger.warn('DIALOGUE_PROVIDER=offline: the character gives fixed holding lines and does not understand the caller');
-  const store = new SqliteStore(config.databasePath);
-  const { app } = await buildApp({ config, logger, store, registry, personas, rubrics, publishedScenarios, model });
-  app.addHook('onClose', (_instance, done) => {
-    store.close();
-    done();
+  // G12: SQLite (default) or PostgreSQL, from STORE (decision 0013).
+  const opened = await openStore(config.store, logger);
+  const { app } = await buildApp({ config, logger, store: opened.store, registry, personas, rubrics, publishedScenarios, model });
+  app.addHook('onClose', async () => {
+    await opened.close();
   });
 
   const shutdown = (signal: string) => {
