@@ -60,7 +60,7 @@ Dep: Phase 2 approved. LIVE parts need Q2 and an LLM key.
 - [x] **P3.6** Turn pipeline wiring, session mutex, interruption truncation. Req: R5.5, R10.4. Dep: P3.4, P1.9.
 - [x] **P3.7** Silence and low-confidence handling, repeat or slow-down requests. Req: R5.9, R5.10. Dep: P3.6.
 - [x] **P3.8** Behavior tests: out-of-knowledge, repeat question, topic change, contradiction challenge, persona distinctness. Req: R5.7, R5.8. Dep: P3.6.
-- [ ] **P3.9** Real model adapter [Q2]. LIVE tests only. DEFERRED: needs provider choice and key. Dep: Q2, P3.4. Security: High (key handling, data sent to provider).
+- [x] **P3.9** Real model adapter [Q2]. LIVE tests only. Adapter built and tested offline 2026-12-30 (decision 0014); live check passed 2026-12-30 with the owner's approval (`gpt-6.1-terra`, 3,666 ms, valid reply; `docs/integration-evidence.md`). Response time over many turns and a live phone call remain for P8.6. Dep: Q2, P3.4. Security: High (key handling, data sent to provider).
 - [x] **P3.G** Phase gate. STOP. Passed 2026-12-29 on offline evidence with a fake model (docs/implementation/phase-reports/phase-3.md). P3.9 deferred.
 
 ## Phase 4 — Handoffs (R6)

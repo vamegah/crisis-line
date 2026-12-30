@@ -24,7 +24,8 @@ CrisisLine is a training simulator. Trainees call a phone number and practice a 
 
 - **Emergency detection is keyword-based.** It will miss a real emergency described in other words, and English only. The opening notice is the main protection.
 - **No live call has been made yet.** Behavior on real Twilio audio (timing, interruptions, handoff callback, DTMF during the greeting) is unverified (decision 0002).
-- **The dialogue model is an offline stand-in** with fixed holding lines until the OpenAI adapter is built and tested. Character quality on a real model is unverified.
+- **The OpenAI adapter passed one live check** (decision 0014): a valid reply in 3.7 s. Without `DIALOGUE_PROVIDER=openai` the server uses an offline stand-in with fixed holding lines. Character quality over a whole call and response time over many turns are unverified until a live call.
+- **Caller words go to OpenAI** when the adapter is on, redacted on a best-effort basis; the training notice says so (`docs/privacy/README.md`).
 - **Harmful-content filtering on model output is narrow** (see above). It relies on the model following its instructions until a provider-side moderation step is added.
 - **Redaction misses things:** numbers spoken as words, names without "my name is", addresses.
 - **Scoring rules are keyword and phrase rules.** They miss paraphrases and judge words, not tone.

@@ -14,7 +14,8 @@ const ModelTurnSchema = z.strictObject({
   speech: z.string().trim().min(1),
   observations: z.array(z.strictObject({ signal: z.string(), quote: z.string() })).max(8).default([]),
   discloseFacts: z.array(z.string()).max(8).default([]),
-  requestTransition: z.strictObject({ to: z.string(), reason: z.string().max(300) }).optional(),
+  // Null is how strict structured outputs say "no transition" (P3.9); it means the same as absent.
+  requestTransition: z.strictObject({ to: z.string(), reason: z.string().max(300) }).nullable().optional(),
 });
 
 export type RejectReason =
@@ -116,6 +117,6 @@ export function validateModelTurn(
     signals,
     rejectedObservations,
     disclosures: [...disclosures].filter((id) => !ctx.state.disclosedFacts.includes(id)),
-    requestTransition: turn.requestTransition,
+    requestTransition: turn.requestTransition ?? undefined,
   };
 }
