@@ -6,6 +6,8 @@
 export const TRAINING_NOTICE =
   'Welcome to CrisisLine. This is a training simulation with fictional characters. ' +
   'It is not an emergency service or a crisis support line, and no one on this call is a real person in danger. ' +
+  // Decision 0014: callers are told their words go to an outside AI service.
+  "Your words are processed by an AI service to generate the characters' replies. " +
   'If you have a real emergency, hang up now and call your local emergency number. ' +
   'You can say stop simulation at any time to end the exercise.';
 

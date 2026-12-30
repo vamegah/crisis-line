@@ -108,8 +108,12 @@ const EnvSchema = z
     SILENCE_MAX_PROMPTS: z.coerce.number().int().min(0).max(10).default(2),
     MODEL_TIMEOUT_MS: z.coerce.number().int().min(500).max(60_000).default(8_000),
     MODEL_MAX_CONSECUTIVE_FAILURES: z.coerce.number().int().min(1).max(20).default(3),
-    /** Only "offline" exists until a provider is chosen (open question Q2). */
-    DIALOGUE_PROVIDER: z.enum(['offline']).default('offline'),
+    /** offline: fixed holding lines, no network. openai: the OpenAI adapter (decision 0014). */
+    DIALOGUE_PROVIDER: z.enum(['offline', 'openai']).default('offline'),
+    /** Secret. Required when DIALOGUE_PROVIDER=openai; masked in logs, never echoed. */
+    OPENAI_API_KEY: optionalString,
+    OPENAI_MODEL: optionalString.pipe(z.string().regex(/^[A-Za-z0-9._:-]{1,80}$/).default('gpt-6.1-terra')),
+    OPENAI_REASONING_EFFORT: optionalString.pipe(z.enum(['none', 'minimal', 'low', 'medium', 'high']).default('none')),
 
     DATABASE_PATH: z.string().min(1).default('./data/crisisline.sqlite'),
     /** HMAC secret for pseudonymous trainee keys. Unset: calls are not linked to a trainee. */
@@ -155,6 +159,9 @@ const EnvSchema = z
         path: ['AUTO_ENROLL_COHORT_ID'],
         message: 'AUTO_ENROLL_COHORT_ID requires TRAINEE_KEY_SECRET (calls must be linked to trainees)',
       });
+    }
+    if (env.DIALOGUE_PROVIDER === 'openai' && env.OPENAI_API_KEY === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['OPENAI_API_KEY'], message: 'is required when DIALOGUE_PROVIDER=openai' });
     }
     if (env.SCENARIO_MENU !== undefined) {
       const entries = env.SCENARIO_MENU.split(',');
@@ -210,7 +217,9 @@ export interface AppConfig {
   silenceMaxPrompts: number;
   modelTimeoutMs: number;
   modelMaxConsecutiveFailures: number;
-  dialogueProvider: 'offline';
+  dialogueProvider: 'offline' | 'openai';
+  /** Set when dialogueProvider is openai. */
+  openai: { apiKey: string; model: string; reasoningEffort: 'none' | 'minimal' | 'low' | 'medium' | 'high' } | undefined;
   databasePath: string;
   /** G12: which store the server opens. */
   store: StoreConfig;
@@ -283,6 +292,10 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     modelTimeoutMs: e.MODEL_TIMEOUT_MS,
     modelMaxConsecutiveFailures: e.MODEL_MAX_CONSECUTIVE_FAILURES,
     dialogueProvider: e.DIALOGUE_PROVIDER,
+    openai:
+      e.DIALOGUE_PROVIDER === 'openai' && e.OPENAI_API_KEY !== undefined
+        ? { apiKey: e.OPENAI_API_KEY, model: e.OPENAI_MODEL, reasoningEffort: e.OPENAI_REASONING_EFFORT }
+        : undefined,
     databasePath: e.DATABASE_PATH,
     store,
     defaultScenario: { id: e.DEFAULT_SCENARIO_ID, version: e.DEFAULT_SCENARIO_VERSION },
@@ -313,6 +326,7 @@ export function secretValues(config: AppConfig): string[] {
     config.encryption.active.base64,
     ...config.encryption.previous.map((k) => k.base64),
     ...storeSecrets(config.store),
+    config.openai?.apiKey ?? '',
   ].filter((s) => s.length > 0);
 }
 

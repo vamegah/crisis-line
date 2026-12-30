@@ -1,4 +1,5 @@
 import { OfflineDialogueModel } from './adapters/model/offline.js';
+import { OpenAIDialogueModel } from './adapters/model/openai.js';
 import { buildApp } from './app.js';
 import { loadPersonaDirectory } from './characters/persona.js';
 import { ConfigError, loadConfig, secretValues } from './config/env.js';
@@ -34,9 +35,20 @@ async function main(): Promise<void> {
   const defaultKey = `${config.defaultScenario.id}@${config.defaultScenario.version}`;
   if (!publishedScenarios.has(defaultKey)) throw new Error(`default scenario ${defaultKey} is not published`);
   const rubrics = new RubricRegistry(allRubrics.list().filter((r) => `${r.id}@${r.version}` in lock.rubrics));
-  // Only the offline stand-in exists until a provider is chosen (open question Q2).
-  const model = new OfflineDialogueModel();
-  logger.warn('DIALOGUE_PROVIDER=offline: the character gives fixed holding lines and does not understand the caller');
+  // P3.9: OpenAI when configured (decision 0014); otherwise the offline stand-in.
+  let model;
+  if (config.openai) {
+    model = new OpenAIDialogueModel({
+      apiKey: config.openai.apiKey,
+      model: config.openai.model,
+      reasoningEffort: config.openai.reasoningEffort,
+      timeoutMs: config.modelTimeoutMs + 1_000,
+    });
+    logger.info({ model: config.openai.model, reasoningEffort: config.openai.reasoningEffort }, 'DIALOGUE_PROVIDER=openai: caller speech is redacted and sent to OpenAI with store=false');
+  } else {
+    model = new OfflineDialogueModel();
+    logger.warn('DIALOGUE_PROVIDER=offline: the character gives fixed holding lines and does not understand the caller');
+  }
   // G12: SQLite (default) or PostgreSQL, from STORE (decision 0013).
   const opened = await openStore(config.store, logger);
   const { app } = await buildApp({ config, logger, store: opened.store, registry, personas, rubrics, publishedScenarios, model });

@@ -95,7 +95,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 |---|---|---|
 | Conversation Relay | Built | |
 | Orchestrator: FastAPI or Node.js | Built | Node.js and TypeScript (decision 0001) |
-| LLM: Claude or OpenAI, tool calling | Blocked | OpenAI chosen (decision 0003); structured JSON output is planned, method to verify against OpenAI docs |
+| LLM: Claude or OpenAI, tool calling | Built, live check pending | OpenAI Responses API with strict JSON-schema output, `gpt-6.1-terra` (decision 0014); tested offline; no tool calling (the engine decides actions) |
 | Redis and PostgreSQL state store | Partial | PostgreSQL store with row-level security behind `STORE=postgres` (G12, decision 0013); SQLite stays the default. No Redis: call slots and rate limits stay in memory, single process |
 | PostgreSQL and S3 append-only session and audit store | Partial | SQLite or PostgreSQL (G12); append-only by application convention, not immutable (AC7.7). No S3 |
 | Dashboard with SSO, RBAC, analytics | Partial | RBAC and analytics built; SSO Deferred (EXT) |

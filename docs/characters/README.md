@@ -51,7 +51,7 @@ It never gets the previous character's undisclosed secrets. Full flow and limits
 
 ## Current limits
 
-- The provider is chosen (OpenAI, decision 0003), but the adapter is not built yet: it needs an API key and a check against OpenAI's current docs. Until then the server runs with an offline stand-in that gives fixed holding lines and does not understand the caller. Tests use a scripted fake.
+- The OpenAI adapter is built (`src/adapters/model/openai.ts`, decision 0014) and tested offline with a fake; it is on with `DIALOGUE_PROVIDER=openai`. It has not yet answered a real request. Without it the server runs an offline stand-in that gives fixed holding lines and does not understand the caller. Tests use a scripted fake.
 - Voices (G8): scenario version 1.1.0 gives Mara `en-US-Neural2-F` and Dale `en-US-Neural2-D` (Google, from Twilio's voice list; `docs/integration-evidence.md`). Version 1.0.0 keeps the default voice. The G7 characters have their own Google Neural2 voices: Renee C, Gus J, Owen A, Helena E, Marcus I, Dana G (all `en-US-Neural2-*`, from the same verified list). Persona sheets for a new scenario version live in `characters/<id>@<version>.json`, so published sheets are never edited. How the voices sound on a phone line is unverified until a live call.
 - Persona consistency and dialogue quality depend on the real model and cannot be verified until one is connected.
 - Leak phrases are a deterministic backstop and can reject a harmless line (for example "No extension." from Mara). The caller then hears a fallback line.

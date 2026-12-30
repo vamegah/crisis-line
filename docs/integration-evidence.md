@@ -99,6 +99,18 @@ Scenario version 1.1.0 uses `Google` with `en-US-Neural2-F` for Mara and `en-US-
 - Docker image: `postgres:19-alpine`, pinned to digest `sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8` (Docker Hub API, tag pushed 2026-12-17, accessed 2026-12-30).
 - Row-level security uses `ENABLE` and `FORCE ROW LEVEL SECURITY`, `CREATE POLICY ... USING ... WITH CHECK`, and `set_config(name, value, true)` for a transaction-local setting read with `current_setting(name, true)`. Superusers and roles with BYPASSRLS skip policies. These are standard PostgreSQL features; the tests run against the pinned image.
 
+### OpenAI dialogue model (P3.9, decision 0014)
+
+Checked 2026-12-30 on developers.openai.com and the npm registry:
+- SDK: `openai` 7.83.0 (npm, published 2026-12-30, engines Node 22 or later, repository github.com/openai/openai-node). Client options used: `apiKey`, `maxRetries`, `timeout`, `logLevel` (`'off'`), `fetch`. `npm audit`: 0 vulnerabilities after install.
+- Structured outputs (https://developers.openai.com/api/docs/guides/structured-outputs): Responses API `text: { format: { type: "json_schema", name, strict: true, schema } }`; strict schemas list every property in `required` and set `additionalProperties: false`.
+- Responses API reference (https://developers.openai.com/api/reference/resources/responses/methods/create): `instructions`, `input`, `max_output_tokens` (minimum 16, includes reasoning tokens), `reasoning.effort`, `store` ("Defaults to true when omitted. If set to true, response data will be stored for at least 30 days"). The SDK's `ReasoningEffort` type allows `none`.
+- Models (https://developers.openai.com/api/docs/models): `gpt-6.1-terra` ($1 input, $5 output per 1M tokens; `reasoning.effort` none to max; structured outputs supported); `gpt-6-luna` ($0.10 and $0.50); `gpt-6.3-astra` ($8 and $40, flagship reasoning model).
+- Data (https://developers.openai.com/api/docs/guides/your-data): API data is not used for training; abuse-monitoring logs are kept up to 30 days by default; Zero Data Retention needs OpenAI's approval.
+- Exact request: `POST https://api.openai.com/v1/responses` with `{ model, instructions, input: [{ role, content }], text: { format: { type: "json_schema", name: "npc_turn", strict: true, schema } }, reasoning: { effort }, max_output_tokens: 400, store: false }`, checked by tests with a fake fetch.
+
+UNVERIFIED until the live check (`npm run admin -- check-openai`): response time for a real prompt, real token counts and cost, and that the model's replies pass the validator.
+
 ### Caveats
 
 - A mid-session voice switch for character handoff is UNVERIFIED (open question Q4).

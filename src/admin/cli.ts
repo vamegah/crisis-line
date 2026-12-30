@@ -5,6 +5,7 @@ import { publishRubric, publishScenario, readLock, verifyContentLock, writeLock 
 import { parseStoreEnv } from '../config/env.js';
 import { openStore } from '../store/open.js';
 import { exportDraft } from '../authoring/export.js';
+import { checkOpenAI } from './check-openai.js';
 import { DEFAULT_CONTENT_DIRS } from '../scenarios/content-lock.js';
 import { loadScenarioDirectory } from '../scenarios/registry.js';
 import { loadRubricDirectory } from '../scoring/rubric.js';
@@ -56,6 +57,8 @@ Every command except list-tenants acts on --tenant (default: DEFAULT_TENANT_ID).
   publish --scenario <id@version> | --rubric <id@version>
   verify-content
   generate-key                    prints a new random TRANSCRIPT_ENCRYPTION_KEY value
+  check-openai                    PAID: sends one fictional turn to OpenAI and reports time,
+                                  tokens and validation (needs OPENAI_API_KEY)
 `;
 
 const nonEmpty = (v: string | undefined) => (v === undefined || v === '' ? undefined : v);
@@ -103,6 +106,11 @@ async function main(argv: string[]): Promise<number> {
   const days = Number(values.days);
   if (!Number.isInteger(days) || days < 1 || days > 365) throw new Error('--days must be 1 to 365');
 
+  if (command === 'check-openai') {
+    const result = await checkOpenAI(process.env);
+    out(result);
+    return result.ok === true ? 0 : 1;
+  }
   if (command === 'generate-key') {
     // Printed once for the operator to put in .env or a secret store; not logged anywhere.
     process.stdout.write(`${generateKey()}\n`);

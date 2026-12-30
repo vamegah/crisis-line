@@ -2,6 +2,7 @@ import type { DialogueInput, DialogueMessage } from './dialogue-types.js';
 import { authorizedFacts, type ScenarioState } from '../scenarios/engine.js';
 import type { ScenarioDefinition } from '../scenarios/schema.js';
 import type { Persona } from './persona.js';
+import { redact } from '../privacy/redact.js';
 
 /**
  * Builds the model input from structured data only (AC5.2). Deterministic: the same persona,
@@ -17,6 +18,13 @@ export interface HistoryTurn {
 }
 
 const bullets = (items: readonly string[]) => items.map((i) => `- ${i}`).join('\n');
+
+/**
+ * Caller speech is redacted before it leaves the server for a model provider (decision 0014),
+ * with the same best-effort patterns as stored transcripts. Character lines are fictional
+ * content and are sent as written.
+ */
+const callerText = (text: string) => redact(text).text;
 
 export function buildSystemPrompt(def: ScenarioDefinition, persona: Persona, state: ScenarioState): string {
   const stage = def.stages.find((s) => s.id === state.stage);
@@ -53,12 +61,12 @@ export function buildSystemPrompt(def: ScenarioDefinition, persona: Persona, sta
     ].join('\n'),
     [
       'OUTPUT: reply with only one JSON object and nothing else:',
-      '{"speech": string, "observations": [{"signal": string, "quote": string}], "discloseFacts": [fact ids], "requestTransition": {"to": stage id, "reason": string} (optional)}',
+      '{"speech": string, "observations": [{"signal": string, "quote": string}], "discloseFacts": [fact ids], "requestTransition": {"to": stage id, "reason": string} or null}',
       '- speech: what you say aloud.',
       '- observations: behaviors the caller showed in their LAST message. "quote" must be the caller\'s exact words. Use only these signals:',
       signals,
       '- discloseFacts: ids of facts from the list above that your speech states.',
-      `- requestTransition: only if the conversation clearly moved to another stage. Stage ids: ${stageIds}.`,
+      `- requestTransition: only if the conversation clearly moved to another stage, otherwise null. Stage ids: ${stageIds}.`,
     ].join('\n'),
   ].join('\n\n');
 }
@@ -91,14 +99,14 @@ export function buildDialogueInput(
   if (earlier.length > 0) {
     const names = new Map(def.characters.map((c) => [c.id, c.name]));
     const lines = earlier.map((t) =>
-      t.speaker === 'trainee' ? `Trainee: ${t.text}` : `${names.get(t.characterId ?? '') ?? 'Other character'}: ${t.text}`,
+      t.speaker === 'trainee' ? `Trainee: ${callerText(t.text)}` : `${names.get(t.characterId ?? '') ?? 'Other character'}: ${t.text}`,
     );
     system += `\n\nEARLIER IN THIS CALL, BEFORE YOU TOOK OVER (context only, you did not say these lines):\n${lines.join('\n')}`;
   }
   const messages: DialogueMessage[] = current.map((t) => ({
     role: t.speaker === 'trainee' ? 'user' : 'assistant',
-    content: t.text,
+    content: t.speaker === 'trainee' ? callerText(t.text) : t.text,
   }));
-  messages.push({ role: 'user', content: utterance });
+  messages.push({ role: 'user', content: callerText(utterance) });
   return { system, messages };
 }

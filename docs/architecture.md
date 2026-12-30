@@ -44,7 +44,7 @@ flowchart LR
 | Orchestration | `src/simulation/` | Session state machine, turn pipeline, silence and interruption handling |
 | Domain (no network, injected time) | `src/scenarios/`, `src/characters/`, `src/handoffs/`, `src/scoring/`, `src/safety/`, `src/memory/`, `src/consent/` | Deterministic rules, pure reducers and scorers |
 | Persistence | `src/store/` | One interface, in-memory (tests), SQLite (`node:sqlite`, default) and PostgreSQL (`pg`, `STORE=postgres`, with row-level security; decision 0013) implementations; every query filtered by tenant |
-| Provider adapters | `src/adapters/` | Twilio signature validation; dialogue model (offline stand-in; OpenAI planned) |
+| Provider adapters | `src/adapters/` | Twilio signature validation; dialogue model (offline stand-in, or OpenAI Responses API with strict structured output, decision 0014) |
 | Presentation | `src/admin/`, `src/reports/`, `public/dashboard/` | Token auth, role checks, read models, static page |
 
 ## Session state machine

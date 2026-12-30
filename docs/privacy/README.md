@@ -14,6 +14,15 @@ After the training notice, the welcome greeting asks:
 - The decision is written to `consents` and `audit_log` (ids and method only) and sets the session's `consent_status`.
 - After a reconnect or a handoff the question is not asked again.
 
+## Data sent to OpenAI (decision 0014)
+
+Only with `DIALOGUE_PROVIDER=openai`. For every character turn the server sends OpenAI the persona sheet, the scenario state, the facts the character may state right now, a summary of older turns, and the recent conversation. Caller speech is redacted first, with the same patterns as stored transcripts.
+
+- Sent whether or not the caller agreed to a saved transcript: consent covers what CrisisLine stores, not what is needed to run the call. The training notice tells callers that an AI service processes their words.
+- Never sent: the consent answer, stop and emergency phrases, hidden facts not yet authorized, the caller's phone number (from Twilio), trainee ids.
+- Requests use `store: false`, so OpenAI does not keep the response as application state. OpenAI's abuse-monitoring logs keep prompts and replies for up to 30 days unless the organization has Zero Data Retention. OpenAI does not train on API data.
+- Redaction is best effort: spelled-out numbers and names without an introduction phrase get through.
+
 ## What is stored
 
 | Data | Without consent | With consent | Retention |
