@@ -16,13 +16,14 @@ Built for the Twilio Voice AI Hackathon (Track 2) on [Twilio Conversation Relay]
 | Key-press scenario menu, optional trainee PIN, scenario assignments with deadlines (decision 0010) | Implemented, tested offline; menu and PIN are off until configured (`SCENARIO_MENU`, `PIN_ENTRY_ENABLED`) |
 | Multiple tenants: dialed number to tenant, per-tenant retention, call limits, auto-enroll cohort and scenario menu (decision 0011) | Implemented, tested offline; managed with the admin CLI |
 | Scenario authoring in the dashboard: drafts with a persona form, checked on every save, exported with the CLI (decision 0012) | Implemented; API and checks tested offline, the page itself has no browser test |
+| PostgreSQL store with row-level security, `STORE=postgres` (decision 0013); SQLite stays the default | Implemented; default tests on pg-mem, `npm run test:pg` against PostgreSQL in Docker |
 | Safety checks, consent, redacted transcripts, retention, trainee deletion | Implemented, tested offline |
 | Deterministic scoring, feedback, trainer dashboard with role-based access | Implemented, tested offline |
 | Call limits, latency metrics, load test | Implemented; load test measured locally |
 | Real dialogue model (OpenAI) | **Not built yet**: needs an API key. The server runs with an offline stand-in that speaks fixed holding lines |
 | Live phone call | **Not done yet**: waiting for Twilio credit (decision 0002) |
 
-552 automated tests, all offline. Details: [implementation status](docs/implementation-status.md) and the [phase reports](docs/implementation/phase-reports/). A line-by-line comparison with the project brief, including what is not built: [brief traceability](docs/brief-traceability.md).
+592 automated tests, all offline. 587 run by default; the 5 row-level security tests need PostgreSQL in Docker (`npm run test:pg`). Details: [implementation status](docs/implementation-status.md) and the [phase reports](docs/implementation/phase-reports/). A line-by-line comparison with the project brief, including what is not built: [brief traceability](docs/brief-traceability.md).
 
 ## How a call works
 

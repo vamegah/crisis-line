@@ -153,7 +153,7 @@ Source: `docs/brief-traceability.md` (2026-12-30). Owner approved all of G1 to G
 - [x] **G9** Transcript encryption at rest. Brief 6, Security. Size M. Security: High.
 - [x] **G10** Per-tenant settings: retention, scenarios, number-to-tenant mapping. Brief 6. Size L. Security: High.
 - [x] **G11** Scenario authoring UI. Brief 3. Size L.
-- [ ] **G12** PostgreSQL store (only if SQLite is not acceptable). Brief 5. Size L.
+- [x] **G12** PostgreSQL store (only if SQLite is not acceptable). Brief 5. Size L.
 - [x] **G13** Trainee PIN phone access (only if the caller-number key is not acceptable). Brief 6. Size M.
 
 ## Cross-phase dependencies

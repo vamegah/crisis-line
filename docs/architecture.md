@@ -28,7 +28,7 @@ flowchart LR
     dialogue --> transcripts[Transcript service - redaction]
     sessions[Session lifecycle] --> scoring[Deterministic scorer]
     api[Dashboard API + RBAC] --> reports[Reports]
-    store[(SQLite: tenant-scoped tables)]
+    store[(SQLite or PostgreSQL: tenant-scoped tables)]
   end
 
   engine --> store
@@ -43,7 +43,7 @@ flowchart LR
 | Telephony ingress | `src/voice/` | Signature checks on every Twilio request and the WebSocket upgrade; body and message size limits; call limits |
 | Orchestration | `src/simulation/` | Session state machine, turn pipeline, silence and interruption handling |
 | Domain (no network, injected time) | `src/scenarios/`, `src/characters/`, `src/handoffs/`, `src/scoring/`, `src/safety/`, `src/memory/`, `src/consent/` | Deterministic rules, pure reducers and scorers |
-| Persistence | `src/store/` | One interface, in-memory (tests) and SQLite (`node:sqlite`) implementations; every query filtered by tenant |
+| Persistence | `src/store/` | One interface, in-memory (tests), SQLite (`node:sqlite`, default) and PostgreSQL (`pg`, `STORE=postgres`, with row-level security; decision 0013) implementations; every query filtered by tenant |
 | Provider adapters | `src/adapters/` | Twilio signature validation; dialogue model (offline stand-in; OpenAI planned) |
 | Presentation | `src/admin/`, `src/reports/`, `public/dashboard/` | Token auth, role checks, read models, static page |
 

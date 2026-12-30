@@ -1,0 +1,23 @@
+# Local PostgreSQL for `npm run test:pg` only (G12, decision 0013).
+# - Test-only placeholder credentials; never use them anywhere else.
+# - Listens on 127.0.0.1 only. Data lives in tmpfs and is gone when the container stops.
+# - The tests connect as crisisline_app, a normal role (no superuser, no BYPASSRLS), so
+#   row-level security applies to it.
+services:
+  postgres:
+    # Official image, pinned by digest (Docker Hub tag 19-alpine, pushed 2026-12-17).
+    image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    environment:
+      POSTGRES_PASSWORD: crisisline-test-only
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - ./docker/postgres-test-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      # TCP check as the app role: passes only after the init script has run.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U crisisline_app -d crisisline_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

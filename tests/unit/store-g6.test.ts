@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { closePgStores, openPgStore } from '../pg.js';
 import { InMemorySessionRepository } from '../../src/store/memory.js';
 import { SqliteStore } from '../../src/store/sqlite.js';
 import { DuplicatePinCodeError, type AssignmentRecord, type Store, type TraineePinRecord } from '../../src/store/types.js';
@@ -10,11 +11,12 @@ const B = { tenantId: 'tenant-b' };
 const NOW = '2026-12-30T12:00:00.000Z';
 
 const sqliteStores: SqliteStore[] = [];
+afterEach(closePgStores);
 afterEach(() => {
   for (const s of sqliteStores.splice(0)) s.close();
 });
 
-const factories: [string, () => Store][] = [
+const factories: [string, () => Store | Promise<Store>][] = [
   ['in-memory', () => new InMemorySessionRepository()],
   [
     'sqlite',
@@ -24,6 +26,8 @@ const factories: [string, () => Store][] = [
       return s;
     },
   ],
+  // G12: the PostgreSQL store on pg-mem, or on real PostgreSQL with DATABASE_URL_TEST.
+  ['postgres', async () => (await openPgStore()).store],
 ];
 
 const pin = (traineeId: string, code: string): TraineePinRecord => ({ traineeId, code, hash: 'h', salt: 's', params: 'p', createdAt: NOW });
@@ -52,7 +56,7 @@ describe.each(factories)('G6/G13 store contract: %s', (_name, make) => {
   }
 
   it('sets scenario and trainee during setup only while CREATED; save never changes them', async () => {
-    const store = make();
+    const store = await make();
     const s = await created(store);
     const setup = { scenarioId: 'kestrel-lane-outage-bridge', scenarioVersion: '1.0.0', traineeId: 't-1' };
     expect(await store.updateSessionSetup(B, s.id, setup)).toBeUndefined();
@@ -69,7 +73,7 @@ describe.each(factories)('G6/G13 store contract: %s', (_name, make) => {
   });
 
   it('stores one PIN per trainee with a code unique per tenant', async () => {
-    const store = make();
+    const store = await make();
     await store.setTraineePin(A, pin('t-1', '1234'));
     await expect(store.setTraineePin(A, pin('t-2', '1234'))).rejects.toBeInstanceOf(DuplicatePinCodeError);
     // Another tenant may use the same code; lookups never cross tenants.
@@ -85,7 +89,7 @@ describe.each(factories)('G6/G13 store contract: %s', (_name, make) => {
   });
 
   it('deleting a trainee deletes their PIN', async () => {
-    const store = make();
+    const store = await make();
     const t = await store.getOrCreateTrainee(A, { callerKey: 'k', newId: 't-1', now: NOW });
     await store.setTraineePin(A, pin(t.id, '1111'));
     await store.deleteTrainee(A, t.id);
@@ -93,7 +97,7 @@ describe.each(factories)('G6/G13 store contract: %s', (_name, make) => {
   });
 
   it('creates an assignment once per cohort, scenario version and due time, per tenant', async () => {
-    const store = make();
+    const store = await make();
     expect((await store.createAssignment(A, assignment('a-1'))).created).toBe(true);
     const again = await store.createAssignment(A, assignment('a-2'));
     expect(again).toEqual({ assignment: assignment('a-1'), created: false });

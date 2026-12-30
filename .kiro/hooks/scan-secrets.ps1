@@ -11,6 +11,7 @@ $patterns = @{
   'AWS access key'       = '\bAKIA[0-9A-Z]{16}\b'
   'Private key block'    = '-----BEGIN [A-Z ]*PRIVATE KEY-----'
   'US-style phone number'= '\+1[2-9]\d{9}\b'
+  'Database URL with password' = '(?i)\bpostgres(ql)?://[^:@\s/"'']+:[^@\s"'']+@[^\s"''/]+'
 }
 $skipDirs = '\\(node_modules|\.git|dist|build|coverage)\\'
 $skipFiles = 'scan-secrets\.ps1$|package-lock\.json$'
@@ -26,6 +27,11 @@ Get-ChildItem -Path $root -Recurse -File -Force -ErrorAction SilentlyContinue |
       if ($name -eq 'US-style phone number') {
         # Numbers in the reserved fictional range 555-0100 to 555-0199 are allowed in fixtures.
         $hits = @($hits | Where-Object { $_.Value -notmatch '^\+1\d{3}55501\d{2}$' })
+      }
+      if ($name -eq 'Database URL with password') {
+        # Allowed: reserved .invalid hosts in fixtures, and the local Docker test database's
+        # test-only password (docker-compose.test.yml, G12).
+        $hits = @($hits | Where-Object { $_.Value -notmatch '@[^/:]+\.invalid(:\d+)?$' -and $_.Value -notmatch ':crisisline-test-only@127\.0\.0\.1(:\d+)?$' })
       }
       if ($hits.Count -gt 0) {
         # Report file and pattern name only, never the matched value.

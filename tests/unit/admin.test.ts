@@ -2,6 +2,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { closePgStores, openPgStore } from '../pg.js';
 import { authenticate, bearerToken, hashToken, newToken } from '../../src/admin/auth.js';
 import { addToCohort, createCohort, createUser, linkTrainee, parseRole, type AdminContext } from '../../src/admin/commands.js';
 import { can, inScope, ROLE_PERMISSIONS, traineeScope } from '../../src/admin/rbac.js';
@@ -23,10 +24,11 @@ const A = { tenantId: 'tenant-a' };
 const B = { tenantId: 'tenant-b' };
 
 const sqliteStores: SqliteStore[] = [];
+afterEach(closePgStores);
 afterEach(() => {
   for (const s of sqliteStores.splice(0)) s.close();
 });
-const factories: [string, () => Store][] = [
+const factories: [string, () => Store | Promise<Store>][] = [
   ['in-memory', () => new InMemorySessionRepository()],
   [
     'sqlite',
@@ -36,6 +38,8 @@ const factories: [string, () => Store][] = [
       return s;
     },
   ],
+  // G12: the PostgreSQL store on pg-mem, or on real PostgreSQL with DATABASE_URL_TEST.
+  ['postgres', async () => (await openPgStore()).store],
 ];
 
 function adminCtx(store: Store, clock = new FakeClock(), tenant = A): AdminContext {
@@ -62,7 +66,7 @@ describe('tokens (P7.1)', () => {
   });
 
   it.each(factories)('authenticate checks expiry, revocation and that the user still exists (%s)', async (_n, make) => {
-    const store = make();
+    const store = await make();
     const clock = new FakeClock();
     const a = adminCtx(store, clock);
     const { token, tokenId, user } = await createUser(a, { role: 'trainer', label: 'trainer-1', days: 1 });
@@ -133,7 +137,7 @@ describe('admin commands (P7.1, decision 0006)', () => {
 
 describe.each(factories)('access store contract: %s (P7.1, AC9.5)', (_name, make) => {
   it('isolates users, tokens and cohorts by tenant', async () => {
-    const store = make();
+    const store = await make();
     const a = adminCtx(store);
     const { user, token } = await createUser(a, { role: 'trainer', label: 'trainer-1', days: 30 });
     expect(await store.findUser(B, user.id)).toBeUndefined();
@@ -145,7 +149,7 @@ describe.each(factories)('access store contract: %s (P7.1, AC9.5)', (_name, make
   });
 
   it('resolves cohort trainees for a trainer and cleans up on trainee deletion', async () => {
-    const store = make();
+    const store = await make();
     const a = adminCtx(store);
     const { user: trainer } = await createUser(a, { role: 'trainer', label: 'trainer-1', days: 30 });
     const { user: traineeUser } = await createUser(a, { role: 'trainee', label: 'trainee-1', days: 30 });
@@ -168,7 +172,7 @@ describe.each(factories)('access store contract: %s (P7.1, AC9.5)', (_name, make
   });
 
   it('lists sessions of the tenant only, newest first', async () => {
-    const store = make();
+    const store = await make();
     const mk = (n: number, now: string, ctx = A) =>
       store.getOrCreateByCallSid(ctx, {
         callSid: testCallSid(n),

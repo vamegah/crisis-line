@@ -59,6 +59,16 @@ npm.cmd run admin -- add-to-cohort --cohort <cohortId> --trainer <userId>
 
 Each `create-user` prints a token once. Open `/dashboard` and paste it. Full command list: `npm.cmd run admin -- help`.
 
+## PostgreSQL (G12, decision 0013)
+
+SQLite is the default. To run on PostgreSQL, set `STORE=postgres` and `DATABASE_URL` (a secret; keep it out of git). The server and the admin CLI create the schema on first start; run a single instance for that first start.
+
+- Connect as a normal role that owns the database, not a superuser and without BYPASSRLS. Otherwise row-level security does not apply, and the server logs a warning at startup.
+- `DATABASE_SSL=require` (default) verifies the server certificate. Use `disable` only for a database on the same machine.
+- There is no tool to copy data from an existing SQLite file.
+
+Tests: `npm.cmd test` runs the PostgreSQL store on pg-mem (in memory, no row-level security). `npm.cmd run test:pg` needs Docker: it starts `postgres:19-alpine` from `docker-compose.test.yml` on `127.0.0.1:55432`, runs the store, row-level security and full-call tests against it, and removes the container. Its credentials are test-only placeholders.
+
 ## Tenants (G10, decision 0011)
 
 Calls to a number nobody mapped belong to `DEFAULT_TENANT_ID`, with the settings in `.env`. To add an organization:
