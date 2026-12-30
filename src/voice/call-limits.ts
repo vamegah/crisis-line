@@ -27,11 +27,14 @@ export class CallLimiter {
     for (const [k, s] of this.slots) if (now - s.at > this.opts.staleAfterMs) this.slots.delete(k);
   }
 
-  reserve(tenantId: string, callerKey: string | undefined): ReserveResult {
+  /** `limits` overrides the default limits for this tenant (G10 tenant settings). */
+  reserve(tenantId: string, callerKey: string | undefined, limits?: { perTenant: number; perCaller: number }): ReserveResult {
     this.prune();
+    const perTenant = limits?.perTenant ?? this.opts.perTenant;
+    const perCaller = limits?.perCaller ?? this.opts.perCaller;
     const active = [...this.slots.values()].filter((s) => s.tenantId === tenantId);
-    if (active.length >= this.opts.perTenant) return { ok: false, reason: 'tenant_busy' };
-    if (callerKey !== undefined && active.filter((s) => s.callerKey === callerKey).length >= this.opts.perCaller) {
+    if (active.length >= perTenant) return { ok: false, reason: 'tenant_busy' };
+    if (callerKey !== undefined && active.filter((s) => s.callerKey === callerKey).length >= perCaller) {
       return { ok: false, reason: 'caller_busy' };
     }
     const token = Symbol('call-slot');

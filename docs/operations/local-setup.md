@@ -59,6 +59,22 @@ npm.cmd run admin -- add-to-cohort --cohort <cohortId> --trainer <userId>
 
 Each `create-user` prints a token once. Open `/dashboard` and paste it. Full command list: `npm.cmd run admin -- help`.
 
+## Tenants (G10, decision 0011)
+
+Calls to a number nobody mapped belong to `DEFAULT_TENANT_ID`, with the settings in `.env`. To add an organization:
+
+```
+npm.cmd run admin -- create-tenant --tenant acme-training --name "Acme training"
+npm.cmd run admin -- map-number --tenant acme-training --number +15555550100
+npm.cmd run admin -- set-tenant --tenant acme-training --transcript-days 365 --max-calls 5 --scenarios kestrel-lane-outage-bridge@1.0.0,cobalt-ridge-billing-dispute@1.0.0
+npm.cmd run admin -- create-user --tenant acme-training --role tenant_admin --label acme-admin-1
+```
+
+- Every command takes `--tenant` (default `DEFAULT_TENANT_ID`). `set-tenant --clear key,key` returns settings to the `.env` value. `list-tenants` shows tenants and their numbers.
+- A tenant's `--scenarios` list is its phone menu and also limits which scenarios it can assign. Entries must be published.
+- `--auto-enroll-cohort` must be a cohort of that tenant. `AUTO_ENROLL_COHORT_ID` in `.env` applies to the default tenant only.
+- Point each mapped Twilio number's Voice URL at the same `PUBLIC_BASE_URL/voice`; the server picks the tenant from the dialed number.
+
 ## Scenario menu and PINs (G6, G13; decision 0010)
 
 - Phone menu: set `SCENARIO_MENU` to published `id@version` entries in key order, for example all four scenarios (see `.env.example`). Startup fails if an entry is not published. Empty means the default scenario, with no menu.

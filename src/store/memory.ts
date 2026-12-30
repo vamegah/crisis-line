@@ -1,3 +1,4 @@
+import { parseTenantSettings } from '../tenancy/settings.js';
 import {
   DuplicatePinCodeError,
   SequenceConflictError,
@@ -6,6 +7,9 @@ import {
   type CohortMember,
   type SessionSetup,
   type TraineePinRecord,
+  type TenantRecord,
+  type TenantSettings,
+  type PhoneNumberRecord,
   type CohortRecord,
   type TokenRecord,
   type UserRecord,
@@ -47,6 +51,8 @@ export class InMemorySessionRepository implements Store {
   private readonly members = new Map<string, CohortMember[]>(); // key: tenant
   private readonly pins = new Map<string, TraineePinRecord>(); // key: tenant|traineeId
   private readonly assignments = new Map<string, AssignmentRecord[]>(); // key: tenant
+  private readonly tenants = new Map<string, TenantRecord>(); // key: id
+  private readonly numbers = new Map<string, PhoneNumberRecord>(); // key: number
   private available = true;
 
   /** Test hook: simulate the store going down. */
@@ -171,6 +177,72 @@ export class InMemorySessionRepository implements Store {
   listAssignments(ctx: TenantContext): Promise<AssignmentRecord[]> {
     this.check();
     return Promise.resolve((this.assignments.get(ctx.tenantId) ?? []).map((a) => ({ ...a })));
+  }
+
+  private static copyTenant(t: TenantRecord): TenantRecord {
+    return { ...t, settings: { ...t.settings, ...(t.settings.scenarioMenu ? { scenarioMenu: [...t.settings.scenarioMenu] } : {}) } };
+  }
+
+  createTenant(tenant: TenantRecord): Promise<void> {
+    this.check();
+    if (this.tenants.has(tenant.id)) return Promise.reject(new Error('duplicate tenant id'));
+    try {
+      this.tenants.set(tenant.id, InMemorySessionRepository.copyTenant({ ...tenant, settings: parseTenantSettings(tenant.settings) }));
+    } catch (err) {
+      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+    }
+    return Promise.resolve();
+  }
+
+  getTenant(id: string): Promise<TenantRecord | undefined> {
+    this.check();
+    const t = this.tenants.get(id);
+    return Promise.resolve(t ? InMemorySessionRepository.copyTenant(t) : undefined);
+  }
+
+  listTenants(): Promise<TenantRecord[]> {
+    this.check();
+    return Promise.resolve([...this.tenants.values()].sort((a, b) => (a.id < b.id ? -1 : 1)).map((t) => InMemorySessionRepository.copyTenant(t)));
+  }
+
+  updateTenantSettings(id: string, settings: TenantSettings, updatedAt: string): Promise<boolean> {
+    this.check();
+    const t = this.tenants.get(id);
+    if (!t) return Promise.resolve(false);
+    try {
+      this.tenants.set(id, InMemorySessionRepository.copyTenant({ ...t, settings: parseTenantSettings(settings), updatedAt }));
+    } catch (err) {
+      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+    }
+    return Promise.resolve(true);
+  }
+
+  mapNumber(record: PhoneNumberRecord): Promise<void> {
+    this.check();
+    this.numbers.set(record.number, { ...record });
+    return Promise.resolve();
+  }
+
+  unmapNumber(number: string): Promise<boolean> {
+    this.check();
+    return Promise.resolve(this.numbers.delete(number));
+  }
+
+  listNumbers(ctx: TenantContext): Promise<PhoneNumberRecord[]> {
+    this.check();
+    const out = [...this.numbers.values()].filter((n) => n.tenantId === ctx.tenantId).map((n) => ({ ...n }));
+    return Promise.resolve(out.sort((a, b) => (a.number < b.number ? -1 : 1)));
+  }
+
+  findTenantForNumber(number: string): Promise<string | undefined> {
+    this.check();
+    return Promise.resolve(this.numbers.get(number)?.tenantId);
+  }
+
+  findTenantForCall(callSid: string): Promise<string | undefined> {
+    this.check();
+    for (const s of this.sessions.values()) if (s.callSid === callSid) return Promise.resolve(s.tenantId);
+    return Promise.resolve(undefined);
   }
 
   appendEvent(ctx: TenantContext, event: Omit<LifecycleEvent, 'seq' | 'tenantId'>): Promise<LifecycleEvent> {

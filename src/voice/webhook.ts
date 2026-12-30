@@ -1,7 +1,8 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { isTerminal } from '../simulation/lifecycle.js';
-import { MENU_PATH, PIN_PATH, type CallSetup } from './call-setup.js';
+import type { TenantDirectory } from '../tenancy/directory.js';
+import { MENU_PATH, PIN_PATH, type CallContext, type CallSetup } from './call-setup.js';
 import type { AppConfig } from '../config/env.js';
 import type { SignatureValidator } from '../adapters/twilio/signature.js';
 import type { HandoffController } from '../handoffs/controller.js';
@@ -40,15 +41,16 @@ type VoiceSettings = Partial<Pick<AppConfig['relay'], 'ttsProvider' | 'voice' | 
 
 export interface VoiceWebhookDeps {
   config: AppConfig;
-  tenant: TenantContext;
+  /** G10: tenant of a call from the dialed number, then from the CallSid. */
+  tenants: TenantDirectory;
   validator: SignatureValidator;
   sessions: SessionService;
   handoffs: HandoffController;
   rateLimiter: FixedWindowRateLimiter;
   /** Voice settings of the character who opens the call; empty fields fall back to config. */
   openingVoice: (session: SessionRecord) => VoiceSettings;
-  /** Pseudonymous trainee id for a caller number, or undefined when not linkable. */
-  traineeFor: (from: string | undefined) => Promise<string | undefined>;
+  /** Pseudonymous trainee id of the tenant for a caller number, or undefined when not linkable. */
+  traineeFor: (tenant: TenantContext, from: string | undefined) => Promise<string | undefined>;
   limiter: CallLimiter;
   /** Key used to count a caller's concurrent calls. Never the raw number. */
   callerKeyFor: (from: string | undefined) => string | undefined;
@@ -108,7 +110,12 @@ export function registerVoiceWebhook(app: FastifyInstance, deps: VoiceWebhookDep
    * PIN and menu callbacks (G6, G13). Same checks as every Twilio callback. `Digits` is never
    * logged. A callback for a session that already started changes nothing.
    */
-  const setupRoute = (path: string, handle: (session: SessionRecord, digits: string, attempt: number, from: string | undefined, log: FastifyBaseLogger) => Promise<string>) => {
+  const callContext = async (tenant: TenantContext): Promise<CallContext> => ({ tenant, menu: (await deps.tenants.settings(tenant)).menu });
+
+  const setupRoute = (
+    path: string,
+    handle: (call: CallContext, session: SessionRecord, digits: string, attempt: number, from: string | undefined, log: FastifyBaseLogger) => Promise<string>,
+  ) => {
     app.post(path, async (req, reply) => {
       const verified = await verifiedParams(deps, req, reply);
       if (!verified) return reply;
@@ -122,8 +129,9 @@ export function registerVoiceWebhook(app: FastifyInstance, deps: VoiceWebhookDep
         return typeof v === 'string' ? v : undefined;
       };
       try {
-        const session = await deps.sessions.findByCallSid(deps.tenant, verified.callSid);
-        if (!session) {
+        const tenant = await deps.tenants.forCall(verified.callSid);
+        const session = tenant === undefined ? undefined : await deps.sessions.findByCallSid(tenant, verified.callSid);
+        if (!tenant || !session) {
           req.log.warn('setup callback for an unknown call');
           return await reply.type('text/xml').send(buildUnavailableTwiml());
         }
@@ -133,28 +141,33 @@ export function registerVoiceWebhook(app: FastifyInstance, deps: VoiceWebhookDep
           log.warn('setup callback after the simulation started; nothing changed');
           return await reply.type('text/xml').send(setup.repeat(session));
         }
-        return await reply.type('text/xml').send(await handle(session, str('Digits') ?? '', query.data.attempt, str('From'), log));
+        return await reply.type('text/xml').send(await handle(await callContext(tenant), session, str('Digits') ?? '', query.data.attempt, str('From'), log));
       } catch (err) {
         req.log.error({ err }, 'setup callback failed');
         return reply.code(200).type('text/xml').send(buildUnavailableTwiml());
       }
     });
   };
-  setupRoute(PIN_PATH, (session, digits, attempt, from, log) => setup.onPin(session, digits, attempt, from, log));
-  setupRoute(MENU_PATH, (session, digits, attempt) => setup.onMenu(session, digits, attempt));
+  setupRoute(PIN_PATH, (call, session, digits, attempt, from, log) => setup.onPin(call, session, digits, attempt, from, log));
+  setupRoute(MENU_PATH, (call, session, digits, attempt) => setup.onMenu(call, session, digits, attempt));
 
   app.post(VOICE_WEBHOOK_PATH, async (req, reply) => {
     const verified = await verifiedParams(deps, req, reply);
     if (!verified) return reply;
     const fromParam = verified.params.From;
     const from = typeof fromParam === 'string' ? fromParam : undefined;
+    const toParam = verified.params.To;
     let reservation: symbol | undefined;
     try {
+      // G10: a repeated webhook keeps the tenant its call started with; a new call takes the
+      // tenant of the dialed number (Twilio's signed `To`), or the default tenant.
+      const tenant = (await deps.tenants.forCall(verified.callSid)) ?? (await deps.tenants.forNumber(typeof toParam === 'string' ? toParam : undefined));
+      const settings = await deps.tenants.settings(tenant);
       // A repeated webhook for a known call is answered again without taking a new slot.
-      const existing = await deps.sessions.findByCallSid(deps.tenant, verified.callSid);
+      const existing = await deps.sessions.findByCallSid(tenant, verified.callSid);
       if (!existing) {
         // Reserved synchronously, before any further await, so parallel webhooks cannot overshoot.
-        const r = deps.limiter.reserve(deps.tenant.tenantId, deps.callerKeyFor(from));
+        const r = deps.limiter.reserve(tenant.tenantId, deps.callerKeyFor(from), settings.callLimits);
         if (!r.ok) {
           req.log.warn({ reason: r.reason }, 'voice webhook rejected: concurrent call limit');
           deps.metrics?.increment(r.reason === 'caller_busy' ? 'calls_rejected_caller_busy' : 'calls_rejected_tenant_busy');
@@ -164,11 +177,12 @@ export function registerVoiceWebhook(app: FastifyInstance, deps: VoiceWebhookDep
       }
       // The caller number is used only to derive a pseudonymous key; it is never stored or logged.
       // With PIN entry on, the trainee is linked after the PIN step instead (PIN takes priority).
-      const traineeId = setup.pinEntryEnabled ? undefined : await deps.traineeFor(from);
-      const session = await deps.sessions.registerCall(deps.tenant, verified.callSid, traineeId === undefined ? {} : { traineeId });
+      const traineeId = setup.pinEntryEnabled ? undefined : await deps.traineeFor(tenant, from);
+      const session = await deps.sessions.registerCall(tenant, verified.callSid, traineeId === undefined ? {} : { traineeId });
       if (reservation !== undefined) deps.limiter.bind(reservation, session.id);
-      req.log.info({ sessionCorrelationId: session.correlationId, sessionId: session.id }, 'voice webhook accepted');
-      const twiml = session.status === 'CREATED' ? await setup.start(session, from, req.log) : connect(session, OPENING_GREETING);
+      req.log.info({ sessionCorrelationId: session.correlationId, sessionId: session.id, tenantId: tenant.tenantId }, 'voice webhook accepted');
+      const twiml =
+        session.status === 'CREATED' ? await setup.start({ tenant, menu: settings.menu }, session, from, req.log) : connect(session, OPENING_GREETING);
       return await reply.type('text/xml').send(twiml);
     } catch (err) {
       if (reservation !== undefined) deps.limiter.cancel(reservation);
@@ -186,7 +200,12 @@ export function registerVoiceWebhook(app: FastifyInstance, deps: VoiceWebhookDep
       return typeof v === 'string' ? v : undefined;
     };
     try {
-      const result = await deps.handoffs.onConnectEnded(deps.tenant, {
+      const tenant = await deps.tenants.forCall(verified.callSid);
+      if (!tenant) {
+        req.log.warn('connect action for an unknown call');
+        return await reply.type('text/xml').send(buildHangupTwiml());
+      }
+      const result = await deps.handoffs.onConnectEnded(tenant, {
         callSid: verified.callSid,
         sessionStatus: str('SessionStatus'),
         handoffData: str('HandoffData'),

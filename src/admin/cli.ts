@@ -3,16 +3,23 @@ import { parseArgs } from 'node:util';
 import { generateKey } from '../privacy/encryption.js';
 import { publishRubric, publishScenario, readLock, verifyContentLock, writeLock } from '../scenarios/content-lock.js';
 import { SqliteStore } from '../store/sqlite.js';
+import { loadScenarioDirectory } from '../scenarios/registry.js';
 import {
   addToCohort,
   clearPin,
   createCohort,
+  createTenant,
   createUser,
   linkTrainee,
+  listTenants,
+  mapNumber,
   newUserToken,
   parseRole,
   revokeToken,
   setPin,
+  setTenantSettings,
+  TENANT_SETTING_KEYS,
+  unmapNumber,
   type AdminContext,
 } from './commands.js';
 
@@ -31,6 +38,15 @@ const HELP = `Commands:
   add-to-cohort --cohort <cohortId> (--trainer <userId> | --trainee-user <userId> | --trainee <traineeId>)
   set-pin (--trainee <traineeId> | --trainee-user <userId>)   prints a new 8-digit phone PIN once
   clear-pin --trainee <traineeId>
+  create-tenant --tenant <id> --name <text>
+  set-tenant --tenant <id> [--transcript-days N] [--audit-days N] [--score-days N] [--max-calls N]
+             [--max-calls-per-caller N] [--auto-enroll-cohort <cohortId>] [--scenarios id@v,id@v]
+             [--clear key,key]     keys: ${TENANT_SETTING_KEYS.join(', ')}
+  map-number --tenant <id> --number <+E164>      calls to this number belong to the tenant
+  unmap-number --tenant <id> --number <+E164>
+  list-tenants
+
+Every command except list-tenants acts on --tenant (default: DEFAULT_TENANT_ID).
   publish --scenario <id@version> | --rubric <id@version>
   verify-content
   generate-key                    prints a new random TRANSCRIPT_ENCRYPTION_KEY value
@@ -60,6 +76,16 @@ async function main(argv: string[]): Promise<number> {
       trainee: { type: 'string' },
       scenario: { type: 'string' },
       rubric: { type: 'string' },
+      tenant: { type: 'string' },
+      number: { type: 'string' },
+      'transcript-days': { type: 'string' },
+      'audit-days': { type: 'string' },
+      'score-days': { type: 'string' },
+      'max-calls': { type: 'string' },
+      'max-calls-per-caller': { type: 'string' },
+      'auto-enroll-cohort': { type: 'string' },
+      scenarios: { type: 'string' },
+      clear: { type: 'string' },
     },
     strict: true,
   });
@@ -89,13 +115,59 @@ async function main(argv: string[]): Promise<number> {
 
   const store = new SqliteStore(process.env.DATABASE_PATH ?? './data/crisisline.sqlite');
   try {
+    const defaultTenantId = nonEmpty(process.env.DEFAULT_TENANT_ID) ?? 'demo-tenant';
     const a: AdminContext = {
       store,
-      tenant: { tenantId: process.env.DEFAULT_TENANT_ID ?? 'demo-tenant' },
+      tenant: { tenantId: values.tenant ?? defaultTenantId },
       now: () => new Date(),
       newId: randomUUID,
     };
     switch (command) {
+      case 'create-tenant':
+        out(await createTenant(a, need(values.name, 'name')));
+        return 0;
+      case 'set-tenant': {
+        const int = (flag: string, v: string | undefined) => {
+          if (v === undefined) return undefined;
+          const n = Number(v);
+          if (!Number.isInteger(n)) throw new Error(`--${flag} must be a whole number`);
+          return n;
+        };
+        const set = Object.fromEntries(
+          Object.entries({
+            transcriptRetentionDays: int('transcript-days', values['transcript-days']),
+            auditRetentionDays: int('audit-days', values['audit-days']),
+            scoreRetentionDays: int('score-days', values['score-days']),
+            maxConcurrentCalls: int('max-calls', values['max-calls']),
+            maxConcurrentCallsPerCaller: int('max-calls-per-caller', values['max-calls-per-caller']),
+            autoEnrollCohortId: values['auto-enroll-cohort'],
+            scenarioMenu: values.scenarios?.split(',').map((s) => s.trim()),
+          }).filter(([, v]) => v !== undefined),
+        );
+        const clear = (values.clear?.split(',') ?? []).map((k) => {
+          const key = TENANT_SETTING_KEYS.find((x) => x === k.trim());
+          if (!key) throw new Error(`--clear: unknown setting "${k}"; use ${TENANT_SETTING_KEYS.join(', ')}`);
+          return key;
+        });
+        const registry = loadScenarioDirectory();
+        const published = new Set(Object.keys(readLock().scenarios));
+        const checkMenu = (keys: readonly string[]) =>
+          keys.flatMap((k) => {
+            const [id = '', version = ''] = k.split('@');
+            return registry.get(id, version) && published.has(k) ? [] : [`scenario ${k} is not a published scenario version`];
+          });
+        out(await setTenantSettings(a, { set, clear, checkMenu }));
+        return 0;
+      }
+      case 'map-number':
+        out(await mapNumber(a, { number: need(values.number, 'number'), defaultTenantId }));
+        return 0;
+      case 'unmap-number':
+        out({ unmapped: await unmapNumber(a, need(values.number, 'number')) });
+        return 0;
+      case 'list-tenants':
+        out({ defaultTenantId, tenants: await listTenants(a) });
+        return 0;
       case 'create-user':
         out(await createUser(a, { role: parseRole(need(values.role, 'role')), label: need(values.label, 'label'), days }));
         return 0;

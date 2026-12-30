@@ -25,6 +25,7 @@ Every page and API response carries the label SIMULATION. The data is from train
 | Read the audit log | no | no | no | yes |
 | Create a scenario assignment (G6) | no | own cohorts | no | any cohort |
 | List assignments with completion (G6) | own progress | own cohorts | no | all |
+| Read own tenant settings and numbers (G10) | no | no | no | yes |
 
 The role check runs before each handler (403 when denied). Session data is then filtered by trainee: a session outside the caller's scope returns 404, the same as one that does not exist. Calls not linked to a trainee are visible to Tenant Admins only.
 
@@ -78,6 +79,7 @@ Scenario, persona and rubric files stay in git. `content.lock.json` holds a hash
 | `DELETE /api/trainees/:traineeId` | trainees.delete |
 | `GET /api/audit` | audit.read |
 | `POST /api/assignments` | assignments.create; body `{ cohortId, scenario: "id@version", dueAt }` |
+| `GET /api/tenant` | tenant.read (Tenant Admin): own tenant's configured and effective settings and mapped numbers (G10) |
 | `GET /api/assignments` | assignments.read |
 
 Responses are `no-store`.

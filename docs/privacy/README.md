@@ -28,6 +28,8 @@ After the training notice, the welcome greeting asks:
 | Trainee (random id plus caller key) | stored when `TRAINEE_KEY_SECRET` is set | same | deleted with the trainee |
 | Trainee PIN (G13): 4-digit code and scrypt hash of the 4-digit PIN | stored when set with the CLI | same | until cleared; deleted with the trainee |
 | Assignments (G6): cohort, scenario version, deadline, creator id | stored | stored | no purge (no personal data) |
+| Tenants and settings (G10) | stored | stored | until changed with the CLI |
+| Organization phone numbers mapped to tenants (G10; not personal data, shown masked in audit entries) | stored | stored | until unmapped |
 
 Caller speech is never written to logs. The caller number is used once per call to compute the caller key and is never stored or logged. PIN digits are never stored, logged or written to events; the PIN step records only whether the trainee was linked by `pin` or `caller_number` (decision 0010).
 
@@ -43,7 +45,7 @@ Transcript text and session summaries are encrypted with AES-256-GCM before they
 
 ## Retention purge (AC7.4)
 
-`RetentionService.purge` deletes transcript turns and summaries older than the transcript period, and audit entries older than the audit period, for one tenant. It then writes a `retention.purge` audit entry with counts. The server runs it at startup and every `PURGE_INTERVAL_MS` (0 disables it).
+`RetentionService.purge` deletes transcript turns and summaries older than the transcript period, and audit entries older than the audit period, for one tenant, using that tenant's retention settings or the environment defaults (G10). The scheduled run covers the default tenant and every tenant row. It then writes a `retention.purge` audit entry with counts. The server runs it at startup and every `PURGE_INTERVAL_MS` (0 disables it).
 
 ## Trainee deletion (AC7.5)
 
@@ -76,4 +78,4 @@ Known limits:
 
 ## Isolation (AC7.3, AC7.6)
 
-Every query filters by `tenant_id`, taken from server configuration. Tests cover 2 tenants, 2 trainees and 2 sessions on both the in-memory and SQLite stores. Conversation memory is keyed by session and is reloaded only from the same session's transcript; there is no cross-session memory.
+Every query filters by `tenant_id`, taken from the dialed number and then the call's session for calls, or from the token for the dashboard (G10, decision 0011). The only reads without a tenant filter are the token lookup and the number and call lookups that establish the tenant. Tests cover 2 tenants, 2 trainees and 2 sessions on both the in-memory and SQLite stores. Conversation memory is keyed by session and is reloaded only from the same session's transcript; there is no cross-session memory.

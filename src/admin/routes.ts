@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Logger } from 'pino';
 import { z } from 'zod';
 import type { AssignmentService } from '../assignments/service.js';
+import type { TenantDirectory } from '../tenancy/directory.js';
 import type { AlertRecord } from '../observability/alerts.js';
 import type { Metrics } from '../observability/metrics.js';
 import type { RetentionService } from '../privacy/retention.js';
@@ -34,9 +35,11 @@ export interface DashboardApiDeps {
   /** Keyed by tenant id, checked after authentication (G4). */
   tenantRateLimiter: FixedWindowRateLimiter;
   metrics: Metrics;
-  /** Calls currently holding a concurrency slot in this process. */
-  activeCalls: () => number;
+  /** Calls of the tenant currently holding a concurrency slot in this process. */
+  activeCalls: (tenantId: string) => number;
   recentAlerts: () => AlertRecord[];
+  /** G10: effective settings for `GET /api/tenant`. */
+  tenants: TenantDirectory;
 }
 
 const IdParam = z.string().regex(/^[A-Za-z0-9._@-]{1,120}$/);
@@ -203,9 +206,34 @@ export function registerDashboardApi(app: FastifyInstance, deps: DashboardApiDep
         return send(reply, 200, { assignments: await deps.assignments.list(p) });
       });
 
-      api.get('/metrics', { preHandler: guard('metrics.read') }, async (_req, reply) =>
-        send(reply, 200, { metrics: deps.metrics.snapshot(), activeCalls: deps.activeCalls(), recentAlerts: deps.recentAlerts() }),
+      api.get('/metrics', { preHandler: guard('metrics.read') }, async (req, reply) =>
+        send(reply, 200, {
+          metrics: deps.metrics.snapshot(),
+          activeCalls: deps.activeCalls(principalOf(req).tenant.tenantId),
+          recentAlerts: deps.recentAlerts(),
+        }),
       );
+
+      // G10: the caller's own tenant only; settings are changed with the CLI (decision 0006).
+      api.get('/tenant', { preHandler: guard('tenant.read') }, async (req, reply) => {
+        const p = principalOf(req);
+        const row = await deps.store.getTenant(p.tenant.tenantId);
+        const effective = await deps.tenants.settings(p.tenant);
+        return send(reply, 200, {
+          tenant: {
+            id: p.tenant.tenantId,
+            name: row?.name,
+            configured: row?.settings ?? {},
+            effective: {
+              retention: effective.retention,
+              callLimits: effective.callLimits,
+              autoEnrollCohortId: effective.autoEnrollCohortId,
+              scenarioMenu: effective.menu.map((m) => `${m.id}@${m.version}`),
+            },
+            numbers: (await deps.store.listNumbers(p.tenant)).map((n) => n.number),
+          },
+        });
+      });
 
       api.get('/audit', { preHandler: guard('audit.read') }, async (req, reply) => {
         const p = principalOf(req);

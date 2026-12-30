@@ -341,6 +341,55 @@ export interface AssignmentRepository {
   listAssignments(ctx: TenantContext): Promise<AssignmentRecord[]>;
 }
 
+/**
+ * G10 per-tenant settings (decision 0011). Every field is optional; an unset field uses the
+ * server's environment value. The default tenant needs no row.
+ */
+export interface TenantSettings {
+  transcriptRetentionDays?: number;
+  auditRetentionDays?: number;
+  scoreRetentionDays?: number;
+  maxConcurrentCalls?: number;
+  maxConcurrentCallsPerCaller?: number;
+  autoEnrollCohortId?: string;
+  /** Ordered `id@version` keys for the phone menu; also the scenarios the tenant may assign. */
+  scenarioMenu?: string[];
+}
+
+export interface TenantRecord {
+  readonly id: string;
+  readonly name: string;
+  readonly settings: TenantSettings;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+/** A Twilio number of the organization (not personal data), in E.164. */
+export interface PhoneNumberRecord {
+  readonly number: string;
+  readonly tenantId: string;
+  readonly createdAt: string;
+}
+
+export interface TenantRepository {
+  /** Rejects a duplicate id. */
+  createTenant(tenant: TenantRecord): Promise<void>;
+  getTenant(id: string): Promise<TenantRecord | undefined>;
+  listTenants(): Promise<TenantRecord[]>;
+  /** Replaces all settings. Returns false if the tenant does not exist. */
+  updateTenantSettings(id: string, settings: TenantSettings, updatedAt: string): Promise<boolean>;
+  /** Maps or re-maps a number. */
+  mapNumber(record: PhoneNumberRecord): Promise<void>;
+  unmapNumber(number: string): Promise<boolean>;
+  listNumbers(ctx: TenantContext): Promise<PhoneNumberRecord[]>;
+  /**
+   * Lookups without a tenant filter, like `findTokenByHash`: they are what establish the tenant
+   * of a call. Used only behind a validated Twilio signature.
+   */
+  findTenantForNumber(number: string): Promise<string | undefined>;
+  findTenantForCall(callSid: string): Promise<string | undefined>;
+}
+
 export interface SessionListing {
   /** All sessions of the tenant, newest first. */
   listSessions(ctx: TenantContext): Promise<SessionRecord[]>;
@@ -353,4 +402,5 @@ export type Store = SessionRepository &
   ScoreRepository &
   AccessRepository &
   PinRepository &
-  AssignmentRepository;
+  AssignmentRepository &
+  TenantRepository;
