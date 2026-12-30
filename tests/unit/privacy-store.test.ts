@@ -116,7 +116,7 @@ describe.each(factories)('privacy store contract and isolation: %s (P5.8, AC7.3)
   it('deleting a trainee affects only that trainee in that tenant', async () => {
     const store = make();
     const ids = await seed(store);
-    expect(await store.deleteTrainee(A, 'tenant-a-t1')).toEqual({ sessions: 2, transcriptTurns: 2, consents: 2 });
+    expect(await store.deleteTrainee(A, 'tenant-a-t1')).toEqual({ sessions: 2, transcriptTurns: 2, consents: 2, scores: 0 });
     for (const id of ids['tenant-a/t1'] ?? []) {
       expect(await store.findById(A, id)).toBeUndefined();
       expect(await store.listTranscript(A, id)).toEqual([]);
@@ -127,7 +127,7 @@ describe.each(factories)('privacy store contract and isolation: %s (P5.8, AC7.3)
       for (const id of ids[key] ?? []) expect(await store.listTranscript(ctx, id)).toHaveLength(1);
     }
     // The wrong tenant removes nothing.
-    expect(await store.deleteTrainee(B, 'tenant-a-t2')).toEqual({ sessions: 0, transcriptTurns: 0, consents: 0 });
+    expect(await store.deleteTrainee(B, 'tenant-a-t2')).toEqual({ sessions: 0, transcriptTurns: 0, consents: 0, scores: 0 });
     expect(await store.findTrainee(A, 'tenant-a-t2')).toBeDefined();
   });
 
@@ -135,17 +135,19 @@ describe.each(factories)('privacy store contract and isolation: %s (P5.8, AC7.3)
     const store = make();
     const ids = await seed(store);
     const later = '2027-02-01T00:00:00.000Z';
-    expect(await store.purgeExpired(A, { transcriptsBefore: later, auditBefore: later })).toEqual({
+    expect(await store.purgeExpired(A, { transcriptsBefore: later, auditBefore: later, scoresBefore: later })).toEqual({
       transcriptTurns: 4,
       summaries: 4,
       auditEntries: 1,
+      scores: 0,
     });
     expect(await store.listTranscript(B, first(ids, 'tenant-b/t1'))).toHaveLength(1);
     expect(await store.listAudit(B)).toHaveLength(1);
-    expect(await store.purgeExpired(B, { transcriptsBefore: NOW, auditBefore: NOW })).toEqual({
+    expect(await store.purgeExpired(B, { transcriptsBefore: NOW, auditBefore: NOW, scoresBefore: NOW })).toEqual({
       transcriptTurns: 0,
       summaries: 0,
       auditEntries: 0,
+      scores: 0,
     });
   });
 });

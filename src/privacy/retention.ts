@@ -9,6 +9,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export interface RetentionPolicy {
   transcriptDays: number;
   auditDays: number;
+  scoreDays: number;
 }
 
 export interface RetentionServiceDeps {
@@ -38,12 +39,13 @@ export class RetentionService {
     const counts = await this.deps.repo.purgeExpired(ctx, {
       transcriptsBefore: iso(policy.transcriptDays),
       auditBefore: iso(policy.auditDays),
+      scoresBefore: iso(policy.scoreDays),
     });
     await this.deps.repo.appendAudit(ctx, {
       actor,
       action: 'retention.purge',
       target: `tenant:${ctx.tenantId}`,
-      details: JSON.stringify({ ...counts, transcriptDays: policy.transcriptDays, auditDays: policy.auditDays }),
+      details: JSON.stringify({ ...counts, ...policy }),
       correlationId: undefined,
       at: now.toISOString(),
     });

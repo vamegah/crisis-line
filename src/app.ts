@@ -13,6 +13,8 @@ import { ConversationMemory } from './memory/conversation.js';
 import { TranscriptService } from './memory/transcript.js';
 import { RetentionService } from './privacy/retention.js';
 import { callerKey } from './privacy/trainee-key.js';
+import type { RubricRegistry } from './scoring/rubric.js';
+import { ScoringService } from './scoring/service.js';
 import type { ScenarioRegistry } from './scenarios/registry.js';
 import { DialogueService } from './simulation/dialogue-service.js';
 import { ScenarioService } from './simulation/scenario-service.js';
@@ -32,6 +34,7 @@ export interface AppDeps {
   store: Store;
   registry: ScenarioRegistry;
   personas: PersonaRegistry;
+  rubrics: RubricRegistry;
   model: DialogueModel;
   clock?: Clock;
   timers?: Timers;
@@ -49,6 +52,7 @@ export interface BuiltApp {
   consent: ConsentService;
   transcripts: TranscriptService;
   retention: RetentionService;
+  scoring: ScoringService;
 }
 
 export class MissingDefaultScenarioError extends Error {
@@ -86,6 +90,14 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   });
   await app.register(formbody);
 
+  const scoring = new ScoringService({
+    repo: deps.store,
+    scenarios: deps.registry,
+    rubrics: deps.rubrics,
+    clock,
+    newId,
+    logger: deps.logger,
+  });
   const sessions = new SessionService({
     repo: deps.store,
     clock,
@@ -94,6 +106,12 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     logger: deps.logger,
     reconnectGraceMs: config.reconnectGraceMs,
     defaultScenario: config.defaultScenario,
+    // Score every finished session. Failures are logged and never affect the call.
+    onSessionEnded: (ctx, session) => {
+      scoring.scoreSession(ctx, session.id, { reason: 'session_end' }).catch((err: unknown) => {
+        deps.logger.error({ err, correlationId: session.correlationId, sessionId: session.id }, 'scoring failed');
+      });
+    },
   });
   const scenarios = new ScenarioService({ registry: deps.registry, events: deps.store, clock, logger: deps.logger });
   const memory = new ConversationMemory();
@@ -178,5 +196,5 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
   if (secret === undefined) deps.logger.warn('TRAINEE_KEY_SECRET not set: calls are not linked to trainees');
 
   deps.logger.info({ model: deps.model.name }, 'dialogue model configured');
-  return { app, sessions, scenarios, dialogue, memory, handoffs, consent, transcripts, retention };
+  return { app, sessions, scenarios, dialogue, memory, handoffs, consent, transcripts, retention, scoring };
 }

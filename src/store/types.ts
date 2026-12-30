@@ -149,18 +149,52 @@ export interface PurgeCutoffs {
   transcriptsBefore: string;
   /** Audit entries older than this ISO time are deleted. */
   auditBefore: string;
+  /** Score records calculated before this ISO time are deleted. */
+  scoresBefore: string;
 }
 
 export interface PurgeCounts {
   transcriptTurns: number;
   summaries: number;
   auditEntries: number;
+  scores: number;
 }
 
 export interface TraineeDeletionCounts {
   sessions: number;
   transcriptTurns: number;
   consents: number;
+  scores: number;
+}
+
+/**
+ * One scoring run (AC8.6, AC8.9). Append-only: a re-score adds a record that names the one it
+ * supersedes. `result` is the canonical JSON of the scorer output; it holds turn ids, never
+ * transcript text.
+ */
+export interface ScoreRecord {
+  readonly id: string;
+  readonly sessionId: string;
+  readonly traineeId: string | undefined;
+  readonly rubricId: string;
+  readonly rubricVersion: string;
+  readonly status: 'scored' | 'not_scorable';
+  readonly overallPercent: number | undefined;
+  readonly result: string;
+  readonly resultHash: string;
+  readonly reason: 'session_end' | 'rescore';
+  readonly supersedes: string | undefined;
+  readonly correlationId: string;
+  readonly calculatedAt: string;
+}
+
+export interface ScoreRepository {
+  appendScore(ctx: TenantContext, score: ScoreRecord): Promise<void>;
+  /** Oldest first. */
+  listScores(ctx: TenantContext, sessionId: string): Promise<ScoreRecord[]>;
+  /** Oldest first. */
+  listScoresByTrainee(ctx: TenantContext, traineeId: string): Promise<ScoreRecord[]>;
+  getScore(ctx: TenantContext, id: string): Promise<ScoreRecord | undefined>;
 }
 
 export interface PrivacyRepository {
@@ -181,4 +215,4 @@ export interface PrivacyRepository {
   deleteTrainee(ctx: TenantContext, traineeId: string): Promise<TraineeDeletionCounts>;
 }
 
-export type Store = SessionRepository & ScenarioEventRepository & PrivacyRepository;
+export type Store = SessionRepository & ScenarioEventRepository & PrivacyRepository & ScoreRepository;

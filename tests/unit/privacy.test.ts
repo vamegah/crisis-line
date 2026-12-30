@@ -242,7 +242,7 @@ describe('retention purge (P5.6, AC7.4)', () => {
       repo,
       clock: s.clock,
       logger: s.logger,
-      policyFor: (ctx) => (ctx.tenantId === T.tenantId ? { transcriptDays: 30, auditDays: 90 } : undefined),
+      policyFor: (ctx) => (ctx.tenantId === T.tenantId ? { transcriptDays: 30, auditDays: 90, scoreDays: 365 } : undefined),
     });
   }
 
@@ -253,9 +253,9 @@ describe('retention purge (P5.6, AC7.4)', () => {
     const svc = retention(s.repo, s);
 
     s.clock.advance(29 * DAY);
-    expect(await svc.purge(T)).toEqual({ transcriptTurns: 0, summaries: 0, auditEntries: 0 });
+    expect(await svc.purge(T)).toEqual({ transcriptTurns: 0, summaries: 0, auditEntries: 0, scores: 0 });
     s.clock.advance(2 * DAY);
-    expect(await svc.purge(T)).toEqual({ transcriptTurns: 2, summaries: 0, auditEntries: 0 });
+    expect(await svc.purge(T)).toEqual({ transcriptTurns: 2, summaries: 0, auditEntries: 0, scores: 0 });
     expect(await s.repo.listTranscript(T, s.session.id)).toEqual([]);
     // Scenario events have no speech and are kept.
     expect((await s.repo.listScenarioEvents(T, s.session.id)).length).toBeGreaterThan(0);
@@ -310,7 +310,7 @@ describe('trainee deletion (P5.7, AC7.5)', () => {
     }
     const svc = new RetentionService({ repo: s.repo, clock: s.clock, logger: s.logger, policyFor: () => undefined });
     const r = await svc.deleteTrainee(T, t1.id, 'admin:test');
-    expect(r).toEqual({ deleted: true, counts: { sessions: 2, transcriptTurns: 4, consents: 2 } });
+    expect(r).toEqual({ deleted: true, counts: { sessions: 2, transcriptTurns: 4, consents: 2, scores: 0 } });
     for (const id of ids.slice(0, 2)) {
       expect(await s.repo.findById(T, id)).toBeUndefined();
       expect(await s.repo.listTranscript(T, id)).toEqual([]);

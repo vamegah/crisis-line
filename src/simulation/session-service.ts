@@ -20,6 +20,8 @@ export interface SessionServiceDeps {
   reconnectGraceMs: number;
   /** Scenario assigned to new calls. CORE uses one configured scenario. */
   defaultScenario: { id: string; version: string };
+  /** Called once a session reaches a terminal status (for example to score it). Must not throw. */
+  onSessionEnded?: (ctx: TenantContext, session: SessionRecord) => void;
 }
 
 /**
@@ -218,5 +220,12 @@ export class SessionService {
       { correlationId: session.correlationId, sessionId: session.id, from, to, reason },
       'session transition',
     );
+    if (isTerminal(to) && this.deps.onSessionEnded) {
+      try {
+        this.deps.onSessionEnded(ctx, { ...session });
+      } catch (err) {
+        this.deps.logger.error({ err, correlationId: session.correlationId, sessionId: session.id }, 'session end hook failed');
+      }
+    }
   }
 }
