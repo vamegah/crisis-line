@@ -58,7 +58,7 @@ Scenario, persona and rubric files stay in git. `content.lock.json` holds a hash
 - Only published versions are used: the default scenario must be published, and only published rubrics score sessions.
 - Authors can check a draft with `POST /api/scenarios/validate`; a draft that reuses a published version number is rejected.
 - `npm run admin -- verify-content` runs the same check as startup.
-- Limit: persona files are named by character id (`characters/<id>.json`), so a new scenario version that needs different persona sheets also needs a persona loader change.
+- Persona sheets for a new scenario version go in `characters/<id>@<version>.json` (G8) and are locked with that version when it is published.
 
 ## API
 
@@ -76,7 +76,7 @@ Scenario, persona and rubric files stay in git. `content.lock.json` holds a hash
 | `DELETE /api/trainees/:traineeId` | trainees.delete |
 | `GET /api/audit` | audit.read |
 
-Responses are `no-store`. Requests are rate limited per client IP (`DASHBOARD_RATE_LIMIT_PER_MINUTE`, default 120).
+Responses are `no-store`. Requests are rate limited per client IP (`DASHBOARD_RATE_LIMIT_PER_MINUTE`, default 120) and per tenant (`DASHBOARD_TENANT_RATE_LIMIT_PER_MINUTE`, default 600).
 
 ## Page security
 

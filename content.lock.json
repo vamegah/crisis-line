@@ -1,13 +1,17 @@
 {
   "version": 1,
   "scenarios": {
-    "harbor-freight-ransomware@1.0.0": "5da44a27ddd9c9792b1a177a6e9f4ab011db9616b12519fa395d4b1e621032b6"
+    "harbor-freight-ransomware@1.0.0": "5da44a27ddd9c9792b1a177a6e9f4ab011db9616b12519fa395d4b1e621032b6",
+    "harbor-freight-ransomware@1.1.0": "c35d76734a85d75b92165c2f18a9be8df509967a09ca10925df830f1d1b9b14e"
   },
   "personas": {
     "dale-pruitt.json": "f25d85423d574e3726f4da67c85bbb1052f7154d6dd932ca8e3ee57465b060c3",
-    "mara-voss.json": "d0843abddf10a58e67c7576241a4663b14cedb7781f62cd8f9cf08d986e8e9ec"
+    "dale-pruitt@1.1.0.json": "a47c22ba35e16dc7bea67dde45d964fe6286aecedd3a98f0356e1559e7285522",
+    "mara-voss.json": "d0843abddf10a58e67c7576241a4663b14cedb7781f62cd8f9cf08d986e8e9ec",
+    "mara-voss@1.1.0.json": "06102bc31e6a2d9534c87f5e008cad208ed4f14572d7bc04b8ff6f0ab59e184e"
   },
   "rubrics": {
-    "negotiation-core@1.0.0": "fce24e7a5bb739bd04325be34cc49aa4bfe3fba738e0018d324a21138001cb7d"
+    "negotiation-core@1.0.0": "fce24e7a5bb739bd04325be34cc49aa4bfe3fba738e0018d324a21138001cb7d",
+    "negotiation-core@1.1.0": "305415b9e3841584504b43998ac4f7fd8d15b19a7b54465a7f36026cf2abb0cf"
   }
 }

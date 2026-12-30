@@ -118,6 +118,8 @@ export function makeConfig(overrides: Record<string, string> = {}): AppConfig {
     TRAINEE_KEY_SECRET: TEST_TRAINEE_SECRET,
     TRANSCRIPT_ENCRYPTION_KEY: TEST_ENCRYPTION_KEY,
     PURGE_INTERVAL_MS: '0',
+    // Most tests describe the published 1.0.0 content; tests for 1.1.0 voices set it explicitly.
+    DEFAULT_SCENARIO_VERSION: DEMO_SCENARIO.version,
     ...overrides,
   });
 }

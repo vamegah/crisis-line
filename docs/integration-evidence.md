@@ -79,6 +79,12 @@ UNVERIFIED until a live call: whether a key pressed while the non-interruptible 
 
 From https://www.twilio.com/docs/voice/twiml/gather (accessed 2026-12-30): attributes `action` (URL; Twilio requests it when input was received and continues with the returned TwiML), `method` (default `POST`), `input` (`dtmf`, `speech`, `dtmf speech`; default `dtmf`), `numDigits`, `finishOnKey` (default `#`), `timeout` (seconds, default 5; starts after nested verbs finish), `actionOnEmptyResult` (default `false`). The action request carries the standard call parameters plus `Digits` for key presses (`SpeechResult` and `Confidence` for speech). Nested verbs allowed: `<Say>`, `<Play>`, `<Pause>`. With no input and `actionOnEmptyResult=false`, the document continues after `<Gather>`. UNVERIFIED until a live call: that the action request carries `X-Twilio-Signature` like other TwiML requests.
 
+### Voices per character (G8)
+
+From https://www.twilio.com/docs/voice/conversationrelay/voice-configuration (accessed 2026-12-30): set `ttsProvider` (`Google`, `Amazon` or `ElevenLabs`) and `voice` on `<ConversationRelay>`; Google and Amazon voice IDs come from the TTS voices table; ElevenLabs IDs take a model suffix such as `-v4`. From https://www.twilio.com/docs/voice/twiml/say/text-speech (accessed 2026-12-30), the Google en-US list includes `en-US-Neural2-F` (female) and `en-US-Neural2-D` (male), among others (`Neural2-A, C, E, G, H, I, J`, `Chirp3-HD-*`).
+
+Scenario version 1.1.0 uses `Google` with `en-US-Neural2-F` for Mara and `en-US-Neural2-D` for Dale, language `en-US`. UNVERIFIED until a live call: how they sound on the phone, extra cost per provider, and whether the voice set in the handoff TwiML applies cleanly to the second Relay session.
+
 ### Caveats
 
 - A mid-session voice switch for character handoff is UNVERIFIED (open question Q4).

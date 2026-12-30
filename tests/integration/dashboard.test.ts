@@ -50,7 +50,7 @@ async function world(): Promise<World> {
     registry: makeRegistry(),
     personas: makePersonas(),
     rubrics: makeRubrics(),
-    publishedScenarios: new Set(['harbor-freight-ransomware@1.0.0']),
+    publishedScenarios: new Set(['harbor-freight-ransomware@1.0.0', 'harbor-freight-ransomware@1.1.0']),
     model,
     clock,
     newId: sequentialIds('w'),
@@ -277,6 +277,7 @@ describe('scenarios for authors (P7.3, AC9.7)', () => {
     const list = await call(w, 'GET', '/api/scenarios', w.tokens.trainer);
     expect(list.body.scenarios).toEqual([
       expect.objectContaining({ id: 'harbor-freight-ransomware', version: '1.0.0', published: true }),
+      expect.objectContaining({ id: 'harbor-freight-ransomware', version: '1.1.0', published: true }),
     ]);
     expect(JSON.stringify(list.body)).not.toContain('reused VPN password');
     const full = await call(w, 'GET', '/api/scenarios/harbor-freight-ransomware/1.0.0', w.tokens.author);
@@ -289,9 +290,12 @@ describe('scenarios for authors (P7.3, AC9.7)', () => {
     const same = await call(w, 'POST', '/api/scenarios/validate', w.tokens.author, { ...raw, title: 'Edited title' });
     expect(same.body).toMatchObject({ valid: false });
     expect(JSON.stringify(same.body.issues)).toMatch(/already published/);
-    const next = await call(w, 'POST', '/api/scenarios/validate', w.tokens.author, { ...raw, version: '1.1.0', title: 'Edited title' });
-    expect(next.body).toMatchObject({ valid: true, id: 'harbor-freight-ransomware', version: '1.1.0' });
-    const bad = await call(w, 'POST', '/api/scenarios/validate', w.tokens.author, { ...raw, version: '1.1.0', initialStage: 'nowhere' });
+    // 1.1.0 is published too (G8), so a new draft takes the next unused version.
+    const published11 = await call(w, 'POST', '/api/scenarios/validate', w.tokens.author, { ...raw, version: '1.1.0', title: 'Edited title' });
+    expect(published11.body).toMatchObject({ valid: false });
+    const next = await call(w, 'POST', '/api/scenarios/validate', w.tokens.author, { ...raw, version: '1.2.0', title: 'Edited title' });
+    expect(next.body).toMatchObject({ valid: true, id: 'harbor-freight-ransomware', version: '1.2.0' });
+    const bad = await call(w, 'POST', '/api/scenarios/validate', w.tokens.author, { ...raw, version: '1.2.0', initialStage: 'nowhere' });
     expect(bad.body.valid).toBe(false);
     expect((bad.body.issues as string[]).length).toBeGreaterThan(0);
   });

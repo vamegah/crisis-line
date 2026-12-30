@@ -41,7 +41,7 @@ export async function startHarness(env: Record<string, string> = {}): Promise<Ha
     registry: makeRegistry(),
     personas: makePersonas(),
     rubrics: makeRubrics(),
-    publishedScenarios: new Set(['harbor-freight-ransomware@1.0.0']),
+    publishedScenarios: new Set(['harbor-freight-ransomware@1.0.0', 'harbor-freight-ransomware@1.1.0']),
     model,
     metrics,
   });

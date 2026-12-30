@@ -18,7 +18,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Call a phone number, talk to AI NPCs | Built, Blocked for LLM | Conversation Relay webhook and WebSocket; the LLM adapter waits on a key (P3.9) |
 | Scenarios: ransomware, hostile customer, supplier crisis, internal incident command | Partial | Ransomware only (`scenarios/harbor-freight-ransomware`). **G7**: three more scenarios |
 | Each NPC: distinct personality | Built | Persona sheets `characters/*.json` |
-| Each NPC: distinct voice | Partial | Per-persona voice settings are supported in TwiML, but none are set. **G8** |
+| Each NPC: distinct voice | Built | Scenario 1.1.0: Mara `en-US-Neural2-F`, Dale `en-US-Neural2-D` (G8); unverified on a live call |
 | Hidden agenda, dynamic reaction model | Built | Hidden facts with disclosure rules; trust and tension rules; transitions |
 | Records the session | Different by decision | Transcript only, with consent; no audio (decision 0001, Q5) |
 | Scores on negotiation frameworks | Built | Rubric v1: empathy, calibrated questions, verification, promises, time |
@@ -45,7 +45,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 |---|---|---|
 | NPCs with traits, secrets, triggers, levers | Built | Persona sheets and scenario facts, rules, signals |
 | System prompt from structured sheets, reproducible | Built | `src/characters/prompt.ts` (deterministic, tested) |
-| Voice per NPC (ElevenLabs or Twilio TTS) | Partial | `TTS_PROVIDER` allows Google, Amazon, ElevenLabs; persona voice fields are empty. **G8** |
+| Voice per NPC (ElevenLabs or Twilio TTS) | Built | Per-persona voice settings, set in scenario 1.1.0 with Google voices (G8). ElevenLabs is supported by configuration |
 | Mid-call handoff with context carryover via `<Connect action>` | Built, Blocked live | `src/handoffs/`; live spike P4.5 |
 | "Speak to the supervisor" | Built | Request detection |
 | "Escalate to legal" | Gap | The phrase is not detected, and there is no legal character. Belongs with **G7** |
@@ -139,7 +139,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | Multi-character handoff | Yes (offline); live Blocked |
 | Deterministic scoring plus LLM hybrid | Scoring yes; LLM Blocked |
 | Non-trivial state machine | Yes |
-| Distinct voices | No: **G8** |
+| Distinct voices | Configured (G8); audible only on a live call |
 | SCORM export, as listed under Innovation | No: Deferred (EXT). Do not claim it |
 | Scorecard within minutes of the call | Yes, in the dashboard; SMS or email No |
 
@@ -166,7 +166,7 @@ Checked 2026-12-30 against the project brief (preserved in `.kiro/specs/CrisisLi
 | G5 | Alert signal for dropped calls and scoring failures | Small to medium | DONE 2026-12-30 (log-based; no outbound webhook) |
 | G6 | Scenario assignment to cohorts with deadlines, completion tracking, DTMF scenario menu | Large | Approval; depends on G7 |
 | G7 | Three more fictional scenarios with personas (hostile customer, supplier crisis, incident command) and a legal character | Large (content) | Approval of the fictional content |
-| G8 | Distinct voice per character | Medium | Voice choices, after checking Twilio's voice list; needs new content versions, because published personas are locked |
+| G8 | Distinct voice per character | Medium | DONE 2026-12-30 (scenario 1.1.0, decision 0009) |
 | G9 | Encryption of transcripts at rest | Medium | DONE 2026-12-30 (env key, decision 0009) |
 | G10 | Per-tenant settings: retention, scenarios, phone number to tenant mapping | Large | Approval; changes tenancy design |
 | G11 | Scenario authoring UI | Large | Approval |
