@@ -6,7 +6,7 @@ Decisions: `docs/decisions/0001-baseline-decisions.md` (Q5) and `docs/decisions/
 
 After the training notice, the welcome greeting asks:
 
-> To score your call, CrisisLine can save a text transcript with personal details removed. No audio is recorded. To allow this, press 1 or say I agree. To continue without saving anything, press 2 or say no.
+> To score your call, CrisisLine can save a text transcript with personal details removed, and your trainer can review it. No audio is recorded. To allow this, press 1 or say I agree. To continue without saving anything, press 2 or say no.
 
 - The caller's first answer is the consent answer. It is not a scenario turn and is never sent to the model.
 - Stop phrases and emergency phrases still work during the question.
