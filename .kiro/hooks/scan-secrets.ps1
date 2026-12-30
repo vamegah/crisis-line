@@ -15,9 +15,26 @@ $patterns = @{
 }
 $skipDirs = '\\(node_modules|\.git|dist|build|coverage)\\'
 $skipFiles = 'scan-secrets\.ps1$|package-lock\.json$'
+# The root .env is where local secrets belong (decision 0014). It is skipped only while git
+# ignores it and does not track it; if git cannot tell, or .env is tracked, it is scanned.
+$envFile = Join-Path $root '.env'
+$skipEnv = $false
+if (Test-Path -LiteralPath $envFile) {
+  Push-Location $root
+  try {
+    & git check-ignore -q -- .env 2>$null
+    $ignored = ($LASTEXITCODE -eq 0)
+    $tracked = [string]::IsNullOrWhiteSpace((& git ls-files -- .env 2>$null)) -eq $false
+    $skipEnv = $ignored -and -not $tracked -and ($LASTEXITCODE -eq 0)
+  } catch {
+    $skipEnv = $false
+  } finally {
+    Pop-Location
+  }
+}
 $findings = @()
 Get-ChildItem -Path $root -Recurse -File -Force -ErrorAction SilentlyContinue |
-  Where-Object { $_.FullName -notmatch $skipDirs -and $_.FullName -notmatch $skipFiles -and $_.Length -lt 2MB -and $_.Extension -notin '.png','.jpg','.gif','.zip','.db','.sqlite' } |
+  Where-Object { $_.FullName -notmatch $skipDirs -and $_.FullName -notmatch $skipFiles -and -not ($skipEnv -and $_.FullName -eq $envFile) -and $_.Length -lt 2MB -and $_.Extension -notin '.png','.jpg','.gif','.zip','.db','.sqlite' } |
   ForEach-Object {
     $file = $_
     $text = Get-Content -LiteralPath $file.FullName -Raw -ErrorAction SilentlyContinue

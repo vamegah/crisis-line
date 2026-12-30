@@ -111,7 +111,17 @@ Checked 2026-12-30 on developers.openai.com and the npm registry:
 
 Live check, 2026-12-30, approved by the owner (`npm run admin -- check-openai`, one fictional turn from `harbor-freight-ransomware@1.1.0`): `ok: true`; model `gpt-6.1-terra`, reasoning `none`; 3,666 ms; 1,166 input and 137 output tokens (about $0.0019 at the listed prices); reply passed `validateModelTurn` with 182 characters of speech, signals `acknowledged-emotion`, `open-question`, `calibrated-question`, 0 rejected observations, and disclosures of the three known facts only.
 
-Still UNVERIFIED: the average and worst-case response time over many turns (one sample only), character quality over a whole call, and behavior on a live phone call.
+Model comparison, 2026-12-30, approved by the owner: 5 runs each of the same check, run one after another (15 requests, about $0.09 in total). Every reply passed the validator.
+
+| Model | Reasoning | Median | Slowest | Output tokens | Cost per turn (listed prices) | Signals found (of 3 present) |
+|---|---|---|---|---|---|---|
+| `gpt-6.1-terra` | none | 2,928 ms | 3,293 ms | 117–134 | about $0.0018 | 3 in 5 of 5 runs |
+| `gpt-6-luna` | none | 1,407 ms | 2,725 ms | 101–110 | about $0.0002 | 2 in every run (missed open or calibrated question) |
+| `gpt-6.3-astra` | low | 3,359 ms | 3,620 ms | 140–144 | about $0.015 | 3 in 5 of 5 runs |
+
+Input was 1,166 tokens in every run. The check does not print the reply, so this measures speed, format and signal detection, not how good the character sounds.
+
+Still UNVERIFIED: response time and character quality over a whole call with growing history, and behavior on a live phone call.
 
 ### Caveats
 

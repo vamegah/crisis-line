@@ -18,7 +18,9 @@ Approver: project owner (Victor Amega). Confirmed all five plan choices, includi
 
 `npm run admin -- check-openai` sends one fictional turn with the real adapter and prints the model, response time, token counts and validation result, never the prompt, reply or key. It is a paid request and needs the owner's go-ahead.
 
-Result 2026-12-30 (owner approved): passed. 3,666 ms, 1,166 input and 137 output tokens (about $0.0019), valid reply with the expected signals and only known facts. One sample only: 3.7 s of silence before the voice starts is noticeable on a phone call, so response time should be measured over more turns before the demo; `gpt-6-luna` is the faster, cheaper alternative to compare.
+Result 2026-12-30 (owner approved): passed. 3,666 ms, 1,166 input and 137 output tokens (about $0.0019), valid reply with the expected signals and only known facts.
+
+Comparison the same day, 5 runs each (`docs/integration-evidence.md`): Terra median 2.9 s and found all 3 caller behaviors every time; Luna median 1.4 s at about a tenth of the cost but found 2 of 3; Astra (reasoning low) median 3.4 s at about 8 times Terra's cost with no gain on this test. Terra stays the default. Switch with `OPENAI_MODEL=gpt-6-luna` if response time matters more than how quickly the scenario reacts to the trainee.
 
 ## Consequences
 
