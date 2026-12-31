@@ -32,6 +32,9 @@ NEW_ENV="$ETC/app.env.new"
       printf '%s=%s\n' "${name##*/}" "$value"
     done
 } > "$NEW_ENV"
+# Keep the settings the running version started with, so a rollback can use them again.
+HAD_ENV=false
+if [ -f "$ETC/app.env" ]; then cp -p "$ETC/app.env" "$ETC/app.env.previous"; HAD_ENV=true; fi
 mv "$NEW_ENV" "$ETC/app.env"
 echo "settings: $(cut -d= -f1 "$ETC/app.env" | sort | tr '\n' ' ')"
 
@@ -62,10 +65,17 @@ start_app "$IMAGE"
 if ! ready; then
   echo "new image did not become ready; last log lines:"
   docker logs --tail 20 "$APP" 2>&1 | sed -E 's/(TOKEN|KEY|SECRET)[^ ]*/[redacted]/g' || true
-  if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$IMAGE" ]; then
+  if [ -n "$PREVIOUS" ]; then
+    # Back to the previous image AND its settings: new settings alone can stop the app from
+    # starting (also when the image is unchanged), so they must not be reused for the rollback.
+    if [ "$HAD_ENV" = true ]; then
+      mv "$ETC/app.env" "$ETC/app.env.failed"
+      cp -p "$ETC/app.env.previous" "$ETC/app.env"
+      echo "restored the previous settings"
+    fi
     echo "rolling back to $PREVIOUS"
     start_app "$PREVIOUS"
-    ready && echo "rollback ready" || echo "rollback also failed"
+    if ready; then echo "rollback ready: the previous version is running again"; else echo "rollback also failed"; fi
   fi
   exit 1
 fi
