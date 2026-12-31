@@ -102,6 +102,27 @@ git add scenarios characters rubrics content.lock.json
 - PINs: set `PIN_ENTRY_ENABLED=true`, then `npm.cmd run admin -- set-pin --trainee-user <userId>` (or `--trainee <traineeId>`). It prints 8 digits once; give them to the trainee. `clear-pin --trainee <traineeId>` removes a PIN.
 - Each setup step is an extra Twilio request. If several calls start at once, raise `RATE_LIMIT_PER_MINUTE` (default 30 per client IP).
 
+## Deploy to AWS (decision 0015; not yet run against AWS)
+
+The `Deploy` workflow builds the image, creates or updates the `crisisline` CloudFormation stack in us-east-1 and starts the app behind Caddy at `https://crisisline.aerobriefs.com`. It runs after `CI` passes on `main`, or by hand from `main`, and every run waits for a reviewer. Estimated cost while the stack exists: about $21 per month.
+
+One-time setup:
+
+1. **Bootstrap (AWS administrator).** In the CloudFormation console (us-east-1), create a stack named `crisisline-bootstrap` from `deploy/aws/bootstrap.yml`, acknowledging IAM resources. Set `CreateOidcProvider=false` and `ExistingOidcProviderArn` if the account already has the `token.actions.githubusercontent.com` provider. Copy the `DeployRoleArn` output.
+2. **GitHub environment.** Repository Settings > Environments > New environment `production`. Add yourself as a required reviewer and limit deployment branches to `main`.
+3. **Environment variables:** `AWS_DEPLOY_ROLE_ARN` (from step 1). Optional: `DOMAIN_NAME` (default `crisisline.aerobriefs.com`), `HOSTED_ZONE_ID` (Route 53 zone of the domain; empty means you add the DNS record), `INSTANCE_TYPE` (`t3.small` or `t3.medium`), `AWS_REGION` (default `us-east-1`), and app settings `DIALOGUE_PROVIDER`, `OPENAI_MODEL`, `OPENAI_REASONING_EFFORT`, `DEFAULT_TENANT_ID`, `SCENARIO_MENU`, `PIN_ENTRY_ENABLED`, `AUTO_ENROLL_COHORT_ID`, `LOG_LEVEL`. Empty app settings use the defaults in `.env.example`.
+4. **Environment secrets:** `TWILIO_AUTH_TOKEN` and `TRANSCRIPT_ENCRYPTION_KEY` (required); `OPENAI_API_KEY` (required when `DIALOGUE_PROVIDER=openai`); `TRAINEE_KEY_SECRET` and `TRANSCRIPT_ENCRYPTION_PREVIOUS_KEYS` (optional). Keep your own copy of the encryption key.
+5. **First deploy.** Actions > Deploy > Run workflow, then approve. Without `HOSTED_ZONE_ID`, the run ends with a warning that shows the server's fixed IP. Add an A record for `crisisline.aerobriefs.com` pointing to it at your DNS host, wait for it to resolve, and run the workflow again. Caddy then gets the certificate and the run checks `https://crisisline.aerobriefs.com/readyz`.
+6. **Twilio.** Set the number's Voice URL to `https://crisisline.aerobriefs.com/voice` (POST).
+
+Admin commands run inside the app container. Open a shell with Session Manager (EC2 console > the `crisisline` instance > Connect > Session Manager; there is no SSH), then:
+
+```
+sudo docker exec crisisline-app node dist/admin/cli.js create-user --role tenant_admin --label admin-1
+```
+
+Changing a secret or variable takes effect on the next deploy. To remove everything, run Actions > Destroy with `crisisline` typed in the confirmation box. By default it stops the app and keeps a snapshot of the data disk (delete it in the EC2 console when no longer needed). The bootstrap stack is left in place.
+
 ## Connect a Twilio number (not yet verified live, task P1.13)
 
 1. Conversation Relay is not available on Twilio trial accounts. Upgrade the account first.

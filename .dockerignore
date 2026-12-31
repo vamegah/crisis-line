@@ -1,0 +1,18 @@
+# Never send secrets, local data or build output into the image build.
+.env
+.env.*
+!.env.example
+data
+dist
+node_modules
+coverage
+.git
+.github
+.kiro
+docs
+tests
+deploy
+!deploy/aws/server-deploy.sh
+docker
+*.sqlite
+*.log

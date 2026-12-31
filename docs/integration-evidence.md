@@ -123,6 +123,28 @@ Input was 1,166 tokens in every run. The check does not print the reply, so this
 
 Still UNVERIFIED: response time and character quality over a whole call with growing history, and behavior on a live phone call.
 
+### CI/CD and AWS hosting (decision 0015)
+Accessed 2026-12-30. Nothing has been run against AWS yet; the templates and workflows are checked only by linters and a local image build.
+| Item | Source | Value used |
+|---|---|---|
+| `actions/checkout` | GitHub releases and tag API | v7.0.1, `3d3c42e5aac5ba805825da76410c181273ba90b1` |
+| `actions/setup-node` | GitHub releases and tag API | v7.2.0, `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` |
+| `aws-actions/configure-aws-credentials` | GitHub releases and tag API | v6.3.3, `789683517d297d8e6dae7a179e3ab5483a61a739`; inputs `role-to-assume`, `role-session-name`, `aws-region` |
+| `aws-actions/amazon-ecr-login` | GitHub releases and tag API | v2.2.1, `4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47` |
+| `docker/setup-buildx-action` | GitHub releases and tag API | v4.4.1, `f87e5991a6d7451dcb8d9637bfbc97413f497069` |
+| `docker/build-push-action` | GitHub releases and tag API | v7.4.0, `c3c9e263c25d99ce0380d002d59b67737d91b0dc` |
+| `node:26-alpine` | Docker Hub | `sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33` |
+| `caddy:2.11.9-alpine` | Docker Hub | `sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0` |
+| `postgres:19-alpine` | Docker Hub | `sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8` |
+| `rhysd/actionlint:1.7.12` | Docker Hub (pulled 2026-12-30) | `sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667` |
+| cfn-lint | PyPI | 1.64.0 |
+| OIDC subject | `GET /repos/vamegah/crisis-line/actions/oidc/customization/sub` | immutable format, prefix `repo:vamegah@102638632/crisis-line@1516855208` |
+| AL2023 AMI | docs.aws.amazon.com/linux/al2023/ug/ec2.html | SSM parameter `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64` |
+| ECR `EmptyOnDelete` | CloudFormation `AWS::ECR::Repository` reference | deletes images when the stack deletes the repository |
+| Public IPv4 price | aws.amazon.com/blogs/aws/new-aws-public-ipv4-address-charge-public-ip-insights/ | $0.005 per address per hour, attached or not |
+
+UNVERIFIED: the `t3.small` ($0.0208/h) and gp3 ($0.08/GB-month) prices come from third-party price lists, not the AWS pricing page. That Amazon Linux 2023 images include the AWS CLI, SSM Agent and cloud-init is assumed, not checked against AWS documentation this session; the first deploy will show it. The bootstrap role's permissions are written from the CloudFormation resources used; a missing permission would show up as a failed first deploy.
+
 ### Caveats
 
 - A mid-session voice switch for character handoff is UNVERIFIED (open question Q4).
