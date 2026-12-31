@@ -21,7 +21,7 @@ Built for the Twilio Voice AI Hackathon (Track 2) on [Twilio Conversation Relay]
 | Deterministic scoring, feedback, trainer dashboard with role-based access | Implemented, tested offline |
 | Call limits, latency metrics, load test | Implemented; load test measured locally |
 | Real dialogue model (OpenAI, `gpt-6.1-terra`, decision 0014) | Built, tested offline, one live check passed (3.7 s, valid reply). On with `DIALOGUE_PROVIDER=openai`; otherwise the server uses an offline stand-in that speaks fixed holding lines |
-| CI on GitHub, deploy to AWS EC2 at `crisisline.aerobriefs.com` with approval, destroy workflow (decision 0015) | CI runs on GitHub. Deployed 2026-12-31 and live at `https://crisisline.aerobriefs.com`; Destroy not yet run. Setup: [deploy to AWS](docs/operations/local-setup.md#deploy-to-aws-decision-0015-not-yet-run-against-aws) |
+| CI on GitHub, deploy to AWS EC2 at `crisisline.aerobriefs.com` with approval, destroy workflow (decision 0015) | CI runs on GitHub. Deploy and Destroy both verified on AWS 2026-12-31; the site is down until the Twilio promo code arrives, then it is deployed again. Setup: [deploy to AWS](docs/operations/local-setup.md#deploy-to-aws-decision-0015-not-yet-run-against-aws) |
 | Characters remember how a trainee's earlier calls went (outcomes and rubric results, never words), `PAST_CALL_MEMORY` (decision 0017) | Implemented, tested offline; off by default |
 | Browser calling at `/call` with a judge passcode (Voice JavaScript SDK, decision 0018) | Implemented, tested offline; off until the Twilio API key, TwiML App and passcode are set. Not yet tried live |
 | Live phone call | **Not done yet**: waiting for Twilio credit (decision 0002) |

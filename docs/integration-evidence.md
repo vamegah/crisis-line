@@ -200,7 +200,20 @@ UNVERIFIED: the `From` (expected `client:<identity>`), `To` and `callType` value
 | 53007197512 | Success | Stack created; image built and pushed; settings stored; server online in Systems Manager; app passed `/readyz` on the server; Caddy started. The URL check warned that DNS did not point at the Elastic IP yet | Owner added the A record. It resolved to Cloudflare at first because the record was proxied; switched to DNS only |
 | 53011126731 | Success | `https://crisisline.aerobriefs.com/readyz` ready, checked from GitHub's runner (Let's Encrypt certificate obtained by Caddy) | None |
 
-Verified: GitHub OIDC role assumption with the immutable subject, the `production` approval gate, CloudFormation create with the stack's own network, ECR push, SSM Parameter Store settings (8 present on the server), SSM Run Command deploy, Caddy HTTPS. Not yet verified: Destroy (D3), a deploy that updates a running stack with a template change, and anything involving Twilio calls.
+Verified: GitHub OIDC role assumption with the immutable subject, the `production` approval gate, CloudFormation create with the stack's own network, ECR push, SSM Parameter Store settings (8 present on the server), SSM Run Command deploy, Caddy HTTPS. Not yet verified: a deploy that updates a running stack with a template change, and anything involving Twilio calls.
+
+### Destroy (decision 0015, task D3)
+2026-12-31, run 53021033286 (`destroy.yml` from `main`, `confirm=crisisline`, `keep_data_snapshot=true`), approved by the owner, who chose to take the stack down while waiting for the Twilio promo code. A waiting Deploy run was cancelled first, because Deploy and Destroy share one concurrency group.
+| Step | Result |
+|---|---|
+| Check confirmation | Passed |
+| Find the stack | Found; data volume and instance read from the outputs |
+| Stop the app | Run Command `docker stop` finished with status Success |
+| Snapshot the data disk | `snap-07eff180b18e21163` started and completed (kept outside the stack) |
+| Delete the stack | `stack crisisline deleted` (server, data disk, Elastic IP, VPC and network, ECR repository and images, instance role) |
+| Delete the app settings | 5 parameters under `/crisisline/app/` deleted |
+
+Afterwards `https://crisisline.aerobriefs.com/readyz` timed out. The bootstrap stack and the GitHub environment settings were kept, as designed. Left for the owner: the Cloudflare A record still pointed at the released IP 54.81.126.97 (to be deleted), and the snapshot (to delete or keep). A later deploy gets a new Elastic IP.
 
 ### Caveats
 

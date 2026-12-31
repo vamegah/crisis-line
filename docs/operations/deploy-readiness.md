@@ -6,6 +6,8 @@ The `production` environment already has a required reviewer (`vamegah`) and all
 
 ## Phase A: AWS, now (does not need the promo code)
 
+**Status 2026-12-31:** Phase A was completed (live with HTTPS), then the stack was destroyed to wait for the promo code. To bring it back: run Deploy, approve it, put the **new** IP from its warning in the Cloudflare A record (DNS only; the old IP is gone, and the old record should be deleted meanwhile), run Deploy again for the certificate, and redo step 6 (the dashboard user was on the deleted data disk). Steps 1 to 3 do not need repeating.
+
 The app needs only the Twilio Auth Token to start (it checks webhook signatures), and the trial account already has one, so the deploy can be tested before the credit arrives. Whether the token stays the same after the upgrade is UNVERIFIED: after step 7, compare it in Console (Account info) and, if it changed, update the `TWILIO_AUTH_TOKEN` secret and deploy again. Cost starts here: about $21 per month (decision 0015), kept until February 16.
 
 1. **Bootstrap.** CloudFormation console, us-east-1: create stack `crisisline-bootstrap` from `deploy/aws/bootstrap.yml` (acknowledge IAM). Copy the `DeployRoleArn` output. Whenever `bootstrap.yml` changes, update this stack (Update > Replace current template) before approving the next deploy. Download the file with GitHub's "Download raw file" button: raw.githubusercontent.com can serve an older cached copy for a few minutes after a merge.
