@@ -108,6 +108,10 @@ const EnvSchema = z
     SILENCE_MAX_PROMPTS: z.coerce.number().int().min(0).max(10).default(2),
     MODEL_TIMEOUT_MS: z.coerce.number().int().min(500).max(60_000).default(8_000),
     MODEL_MAX_CONSECUTIVE_FAILURES: z.coerce.number().int().min(1).max(20).default(3),
+    /** Decision 0016: speak each checked sentence while the model still writes. Off by default. */
+    DIALOGUE_STREAMING: optionalBoolean.transform((v) => v ?? false),
+    /** With streaming, the longest one reply may run. MODEL_TIMEOUT_MS bounds the first sentence. */
+    MODEL_TURN_MAX_MS: z.coerce.number().int().min(1_000).max(60_000).default(15_000),
     /** offline: fixed holding lines, no network. openai: the OpenAI adapter (decision 0014). */
     DIALOGUE_PROVIDER: z.enum(['offline', 'openai']).default('offline'),
     /** Secret. Required when DIALOGUE_PROVIDER=openai; masked in logs, never echoed. */
@@ -217,6 +221,8 @@ export interface AppConfig {
   silenceMaxPrompts: number;
   modelTimeoutMs: number;
   modelMaxConsecutiveFailures: number;
+  dialogueStreaming: boolean;
+  modelTurnMaxMs: number;
   dialogueProvider: 'offline' | 'openai';
   /** Set when dialogueProvider is openai. */
   openai: { apiKey: string; model: string; reasoningEffort: 'none' | 'minimal' | 'low' | 'medium' | 'high' } | undefined;
@@ -291,6 +297,8 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     silenceMaxPrompts: e.SILENCE_MAX_PROMPTS,
     modelTimeoutMs: e.MODEL_TIMEOUT_MS,
     modelMaxConsecutiveFailures: e.MODEL_MAX_CONSECUTIVE_FAILURES,
+    dialogueStreaming: e.DIALOGUE_STREAMING,
+    modelTurnMaxMs: e.MODEL_TURN_MAX_MS,
     dialogueProvider: e.DIALOGUE_PROVIDER,
     openai:
       e.DIALOGUE_PROVIDER === 'openai' && e.OPENAI_API_KEY !== undefined

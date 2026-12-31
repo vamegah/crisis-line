@@ -227,6 +227,8 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     modelTimeoutMs: config.modelTimeoutMs,
     maxConsecutiveFailures: config.modelMaxConsecutiveFailures,
     transcripts,
+    streaming: config.dialogueStreaming,
+    modelTurnMaxMs: config.modelTurnMaxMs,
   });
   const secret = config.traineeKeySecret;
   /** Trainees are per tenant: the same phone is a different trainee in each tenant (G10). */

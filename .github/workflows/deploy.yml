@@ -149,6 +149,8 @@ jobs:
           PIN_ENTRY_ENABLED: ${{ vars.PIN_ENTRY_ENABLED }}
           AUTO_ENROLL_COHORT_ID: ${{ vars.AUTO_ENROLL_COHORT_ID }}
           LOG_LEVEL: ${{ vars.LOG_LEVEL }}
+          DIALOGUE_STREAMING: ${{ vars.DIALOGUE_STREAMING }}
+          MODEL_TURN_MAX_MS: ${{ vars.MODEL_TURN_MAX_MS }}
         run: |
           put() {
             local name="$1" type="$2" value="${!1}"
@@ -165,7 +167,8 @@ jobs:
             put "$name" SecureString
           done
           for name in DIALOGUE_PROVIDER OPENAI_MODEL OPENAI_REASONING_EFFORT DEFAULT_TENANT_ID \
-                      SCENARIO_MENU PIN_ENTRY_ENABLED AUTO_ENROLL_COHORT_ID LOG_LEVEL; do
+                      SCENARIO_MENU PIN_ENTRY_ENABLED AUTO_ENROLL_COHORT_ID LOG_LEVEL \
+                      DIALOGUE_STREAMING MODEL_TURN_MAX_MS; do
             put "$name" String
           done
 

@@ -4,7 +4,7 @@ import { buildApp, type BuiltApp } from '../../src/app.js';
 import { Metrics } from '../../src/observability/metrics.js';
 import { InMemorySessionRepository } from '../../src/store/memory.js';
 import {
-  FakeDialogueModel,
+  FakeStreamingModel,
   LogSink,
   makeConfig,
   makeLogger,
@@ -26,14 +26,14 @@ export interface Harness {
   repo: InMemorySessionRepository;
   sink: LogSink;
   port: number;
-  model: FakeDialogueModel;
+  model: FakeStreamingModel;
   metrics: Metrics;
 }
 
 export async function startHarness(env: Record<string, string> = {}): Promise<Harness> {
   const sink = new LogSink();
   const repo = new InMemorySessionRepository();
-  const model = new FakeDialogueModel();
+  const model = new FakeStreamingModel();
   const metrics = new Metrics();
   const built = await buildApp({
     config: makeConfig({ RECONNECT_GRACE_MS: '200', ...env }),

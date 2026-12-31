@@ -74,6 +74,8 @@ export class RelayConnection {
   private silencePrompts = 0;
   /** Serializes silence prompts with message handling. */
   private chain: Promise<void> = Promise.resolve();
+  /** Cancels the model request of the turn in progress (streaming, decision 0016). */
+  private turnAbort: AbortController | undefined;
 
   private tenantCtx: TenantContext | undefined;
 
@@ -91,6 +93,18 @@ export class RelayConnection {
 
   get currentSessionId(): string | undefined {
     return this.session?.id;
+  }
+
+  /**
+   * Called for every message as soon as it arrives, before the in-order queue (decision 0016).
+   * Messages are otherwise handled one at a time, so an `interrupt` would wait for the whole
+   * reply; here it cancels the model request at once. The queued copy then records what the
+   * caller heard, as before.
+   */
+  preview(raw: string): void {
+    if (this.turnAbort === undefined) return;
+    const parsed = parseInbound(raw);
+    if (parsed.ok && parsed.message.type === 'interrupt') this.turnAbort.abort();
   }
 
   async handleRaw(raw: string): Promise<void> {
@@ -218,21 +232,54 @@ export class RelayConnection {
     }
 
     let result;
+    const abort = new AbortController();
+    this.turnAbort = abort;
+    let sentences = 0;
     try {
-      result = await this.deps.dialogue.handleTurn(this.tenant, session, msg.voicePrompt);
+      // Streaming (decision 0016): each checked sentence is spoken while the model still writes.
+      result = await this.deps.dialogue.streamTurn(
+        this.tenant,
+        session,
+        msg.voicePrompt,
+        {
+          sentence: (text) => {
+            if (sentences === 0) {
+              this.turnKind = 'npc';
+              this.turnCharacter = this.deps.dialogue.lastSpeaker(session.id);
+            }
+            // Tokens are not trimmed by Relay, so the space between sentences is sent explicitly.
+            this.send({ type: 'text', token: sentences === 0 ? text : ` ${text}`, last: false });
+            sentences += 1;
+          },
+        },
+        abort.signal,
+      );
     } catch (err) {
       // Engine or store failure: keep the call alive with a neutral line rather than silence.
       this.log.error({ err }, 'dialogue turn failed');
       this.turnKind = 'error';
-      this.send({ type: 'text', token: 'Sorry, give me a second. Say that again?', last: true });
+      this.send({ type: 'text', token: sentences === 0 ? 'Sorry, give me a second. Say that again?' : '', last: true });
       this.armSilence();
       return;
+    } finally {
+      this.turnAbort = undefined;
     }
-    this.log.info({ kind: result.kind, endReason: result.endReason }, 'npc turn');
+    this.log.info({ kind: result.kind, endReason: result.endReason, streamedSentences: sentences, stopped: result.streamed?.stopped }, 'npc turn');
     this.turnKind = result.kind;
     this.turnCharacter = this.deps.dialogue.lastSpeaker(session.id);
     if (result.kind === 'fallback' || result.kind === 'unavailable') this.deps.metrics?.increment('model_failures');
+    if (result.streamed?.stopped !== undefined && result.streamed.stopped !== 'interrupted') this.deps.metrics?.increment('model_streams_stopped');
     if (result.endReason === 'scenario_completed') this.deps.metrics?.increment('scenarios_completed');
+    if (result.streamed) {
+      const tail = result.streamed.tail;
+      if (result.endReason !== undefined) {
+        this.finish(tail === '' ? result.speech : tail, result.endReason, tail === '' ? '' : ' ');
+        return;
+      }
+      this.send({ type: 'text', token: tail === '' ? '' : ` ${tail}`, last: true });
+      this.armSilence();
+      return;
+    }
     if (result.endReason !== undefined) {
       this.finish(result.speech, result.endReason);
       return;
@@ -289,13 +336,16 @@ export class RelayConnection {
     if (!this.consentPending) this.armSilence();
   }
 
-  /** Speaks a final message, then ends the Relay session after a delay. */
-  private finish(message: string, reason: string): void {
+  /**
+   * Speaks a final message, then ends the Relay session after a delay. `separator` goes before
+   * the message when it continues a streamed reply (decision 0016).
+   */
+  private finish(message: string, reason: string, separator = ''): void {
     // A later final message (for example an emergency after a stop) replaces any pending end.
     if (this.endTimer !== undefined) this.deps.timers.clearTimeout(this.endTimer);
     this.handoffStarted = false;
     this.stoppedMessage = message;
-    this.send({ type: 'text', token: message, last: true, interruptible: false });
+    this.send({ type: 'text', token: `${separator}${message}`, last: true, interruptible: false });
     // UNVERIFIED: whether an immediate `end` would cut off TTS playback. Wait before ending.
     this.endTimer = this.deps.timers.setTimeout(() => {
       this.endTimer = undefined;

@@ -35,6 +35,8 @@ function summarize(samples: readonly number[]): LatencySummary {
 export type Counter =
   | 'interruptions'
   | 'model_failures'
+  /** A streamed reply stopped after some sentences (check failed, timeout, model error). */
+  | 'model_streams_stopped'
   | 'scenarios_completed'
   | 'sessions_ended'
   | 'calls_rejected_caller_busy'

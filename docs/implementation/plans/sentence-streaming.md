@@ -1,5 +1,5 @@
 # Plan: sentence-by-sentence streaming of character replies (Q22)
-Status: PROPOSED 2026-12-30. Not approved; no code written. Approval turns this into decision 0016.
+Status: APPROVED by the owner 2026-12-30. Approval turns this into decision 0016.
 
 ## Why
 Judging criterion 1 asks whether the project handles latency well. Today the caller hears nothing until the whole model reply has arrived and passed validation: the model alone took a median 2,928 ms in our check (`docs/integration-evidence.md`), before text-to-speech starts. Twilio recommends streaming text tokens as soon as they are available to reduce latency (Conversation Relay WebSocket messages, "Text tokens message", read 2026-12-30), and the hackathon's OpenAI tutorial part 2 does the same.

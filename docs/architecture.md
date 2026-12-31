@@ -81,6 +81,13 @@ Invalid transitions are rejected (`src/simulation/lifecycle.ts`). Every transiti
 8. **Transcript.** It is stored, redacted, only if consent was granted.
 9. **Reply.** The reply is sent as one `text` message, and its latency is recorded.
 
+**With `DIALOGUE_STREAMING=true` (decision 0016, off by default):** the model writes the structured fields first and `speech` last. Steps 6 and 9 then run per sentence:
+- The fields (observations, declared facts, transition request) are checked as soon as `speech` starts. If they fail, nothing has been spoken and the caller hears a fallback line.
+- Each complete sentence is checked against everything spoken before it (length, undisclosed facts, content policy, and a repeat check on the first sentence) and only then sent as a `text` message with `last: false`. A closing `text` with `last: true` ends the reply.
+- If a later sentence fails, the reply stops there. The engine records only what was spoken: facts stated in the spoken part, and declared facts and transitions only when the reply completed.
+- An `interrupt` cancels the model request at once (it is seen before the in-order message queue). `MODEL_TIMEOUT_MS` bounds the wait for the first sentence; `MODEL_TURN_MAX_MS` bounds the whole reply.
+- Latency is measured to the first sentence sent.
+
 ## Character handoff
 
 ```mermaid
