@@ -177,6 +177,19 @@ Live checks, 2026-12-30, approved by the owner (`npm run admin -- check-openai -
 
 Every reply disclosed only the three facts known at the start. The first-reply rule is now part of the build. UNVERIFIED: how natural the reference sounds on a phone call (the check does not print replies), and behavior with real stored records instead of the sample note.
 
+### Browser calling (decision 0018)
+Accessed 2026-12-30. Built and tested offline only; no token has been used against Twilio and no browser call made.
+| Item | Source | Contract used |
+|---|---|---|
+| SDK package | npm `@twilio/voice-sdk` 2.19.2 (Apache-2.0); twilio.com/docs/voice/sdks/javascript | `dist/twilio.min.js` (328,849 bytes) sets the global `Twilio.Device`; `new Device(token, options)`, `device.connect()` returns a `Call`, `device.destroy()`; `call.disconnect()`, `call.mute(bool)`, `call.isMuted()`, `call.sendDigits(digits)`; events `accept`, `disconnect`, `cancel`, `error` (checked in the package's `.d.ts` files) |
+| How a browser call reaches us | Same page, "TwiML app" | Twilio requests the TwiML App's Voice URL and runs the returned TwiML like a phone call |
+| Access Token | twilio.com/docs/iam/access-tokens; `twilio` 6.4.1 `jwt/AccessToken.d.ts` | `AccessToken(accountSid, apiKeySid, apiKeySecret, { identity, ttl })` + `VoiceGrant({ outgoingApplicationSid, incomingAllow })`; at most 24 hours; Voice identities: letters, digits, underscores; deleting the API key revokes its tokens. Offline test: HS256 signature, `iss` = API key SID, `sub` = account SID, `grants.voice.outgoing.application_sid`, no incoming grant |
+| Hosts the SDK reaches | twilio.com/docs/voice/sdks/network-connectivity-requirements | Signalling `voice-js.roaming.twilio.com` and `voice-js.{edge}.twilio.com` (TLS 443), Insights `eventgw.twilio.com`, device sounds `sdk.twilio.com`; media over UDP to 168.86.128.0/18 (WebRTC, outside CSP) |
+| Codec option | Same page | `codecPreferences: ['opus', 'pcmu']` |
+| Console setup | Twilio blog "Add Voice AI to your website with the Twilio Voice JavaScript SDK and ConversationRelay" | Standard API key (secret shown once); TwiML App Request URL pointing at the voice webhook |
+
+UNVERIFIED: the `From` (expected `client:<identity>`), `To` and `callType` values on a real browser call, whether the content security policy covers every host the SDK uses in practice, and the per-minute price of browser calls.
+
 ### Caveats
 
 - A mid-session voice switch for character handoff is UNVERIFIED (open question Q4).

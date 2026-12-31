@@ -69,7 +69,7 @@ Single sign-on, SCORM/xAPI export, and SMS or email scorecards. None of these ar
 
 [UPDATE AFTER LIVE TEST: confirm every step on the live system before submitting.]
 
-1. Call [UPDATE: number]. Calls are answered until February 16, 2027.
+1. Call [UPDATE: number]. Calls are answered until February 16, 2027. Or open https://crisisline.aerobriefs.com/call in Chrome, Edge, Firefox or Safari, enter the judge passcode and press Call; use the on-screen keypad where the call asks for a key. [UPDATE: only if browser calling is set up for judging.]
 2. Listen to the training notice, then press 1 to allow a saved text transcript or 2 to decline.
 3. [UPDATE: menu keys, if the scenario menu is on.] Negotiate with Mara. Try empathy, open questions, asking how you can verify their claims, and interrupting her. Ask for her boss to meet Dale.
 4. Say "stop simulation" to end the call at any time.

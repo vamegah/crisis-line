@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CrisisLine: call from your browser</title>
+  <link rel="stylesheet" href="/call/style.css">
+</head>
+<body>
+  <main>
+    <h1>CrisisLine</h1>
+    <p class="banner">Training simulation with fictional characters. Not an emergency service or a crisis support line. If you have a real emergency, call your local emergency number.</p>
+    <p>Call the simulator from this page instead of a phone. Your browser will ask to use your microphone. Headphones give the best result.</p>
+
+    <section id="start">
+      <label for="passcode">Judge passcode</label>
+      <input id="passcode" type="password" autocomplete="off" maxlength="128">
+      <button id="call" type="button">Call</button>
+    </section>
+
+    <section id="incall" hidden>
+      <div class="row">
+        <button id="hangup" type="button">Hang up</button>
+        <button id="mute" type="button">Mute</button>
+      </div>
+      <p>Keypad (for the consent question and the scenario menu):</p>
+      <div class="keypad" id="keypad">
+        <button type="button" data-digit="1">1</button>
+        <button type="button" data-digit="2">2</button>
+        <button type="button" data-digit="3">3</button>
+        <button type="button" data-digit="4">4</button>
+        <button type="button" data-digit="5">5</button>
+        <button type="button" data-digit="6">6</button>
+        <button type="button" data-digit="7">7</button>
+        <button type="button" data-digit="8">8</button>
+        <button type="button" data-digit="9">9</button>
+        <button type="button" data-digit="#">#</button>
+      </div>
+    </section>
+
+    <p id="status" role="status" aria-live="polite">Not connected.</p>
+    <p class="hint">Say "stop simulation" at any time to end the exercise.</p>
+  </main>
+  <script src="/call/twilio.min.js"></script>
+  <script src="/call/app.js"></script>
+</body>
+</html>

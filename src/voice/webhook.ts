@@ -161,7 +161,14 @@ export function registerVoiceWebhook(app: FastifyInstance, deps: VoiceWebhookDep
     try {
       // G10: a repeated webhook keeps the tenant its call started with; a new call takes the
       // tenant of the dialed number (Twilio's signed `To`), or the default tenant.
-      const tenant = (await deps.tenants.forCall(verified.callSid)) ?? (await deps.tenants.forNumber(typeof toParam === 'string' ? toParam : undefined));
+      // Decision 0018: for a browser call (`From=client:...`) the page chooses `To`, so it is
+      // ignored and the call goes to the browser tenant (BROWSER_TENANT_ID, else the default).
+      const browserCaller = from?.startsWith('client:') === true;
+      const tenant =
+        (await deps.tenants.forCall(verified.callSid)) ??
+        (browserCaller
+          ? { tenantId: deps.config.browserCall?.tenantId ?? deps.config.defaultTenantId }
+          : await deps.tenants.forNumber(typeof toParam === 'string' ? toParam : undefined));
       const settings = await deps.tenants.settings(tenant);
       // A repeated webhook for a known call is answered again without taking a new slot.
       const existing = await deps.sessions.findByCallSid(tenant, verified.callSid);

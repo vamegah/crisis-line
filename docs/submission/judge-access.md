@@ -15,7 +15,7 @@ Owner decision 2026-12-30: keep the AWS stack and the Twilio number up until Feb
 - Run the Destroy workflow and release the number only after February 16, not after recording the demo.
 
 ## Approach: an inbound number judges can dial
-The rules accept a phone number or an outbound-call trigger. CrisisLine answers inbound calls. No outbound trigger is built, and none is planned: with no outbound calls, the main toll-fraud route does not exist. Browser calling with a judge passcode is planned separately (`docs/implementation/plans/browser-calling.md`).
+The rules accept a phone number or an outbound-call trigger. CrisisLine answers inbound calls. No outbound trigger is built, and none is planned: with no outbound calls, the main toll-fraud route does not exist. Browser calling with a judge passcode is built (decision 0018) and is a second way in: `https://crisisline.aerobriefs.com/call`. It is off until the Twilio API key, TwiML App and passcode are set (`docs/operations/local-setup.md`, Deploy step 7). Give judges the passcode only where judges alone can see it (Q24), and delete the API key after February 16.
 
 Steps once the promo code arrives:
 1. Upgrade the Twilio account with the code (Billing > Overview > Add more funds > Redeem promo code). Conversation Relay is not on trial accounts. Accept the Predictive and Generative AI/ML Features Addendum (Voice > Settings).
