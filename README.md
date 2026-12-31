@@ -26,7 +26,7 @@ Built for the Twilio Voice AI Hackathon (Track 2) on [Twilio Conversation Relay]
 | Browser calling at `/call` with a judge passcode (Voice JavaScript SDK, decision 0018) | Implemented, tested offline; off until the Twilio API key, TwiML App and passcode are set. Not yet tried live |
 | Live phone call | **Not done yet**: waiting for Twilio credit (decision 0002) |
 
-600 automated tests, all offline. 595 run by default; the 5 row-level security tests need PostgreSQL in Docker (`npm run test:pg`). Details: [implementation status](docs/implementation-status.md) and the [phase reports](docs/implementation/phase-reports/). A line-by-line comparison with the project brief, including what is not built: [brief traceability](docs/brief-traceability.md).
+695 automated tests, all offline. 690 run by default; the 5 row-level security tests need PostgreSQL in Docker (`npm run test:pg`). Details: [implementation status](docs/implementation-status.md) and the [phase reports](docs/implementation/phase-reports/). A line-by-line comparison with the project brief, including what is not built: [brief traceability](docs/brief-traceability.md).
 
 ## How a call works
 

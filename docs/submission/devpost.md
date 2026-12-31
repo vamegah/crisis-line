@@ -53,7 +53,7 @@ The repository was created on December 29, 2026, inside the submission period (D
 
 ## Accomplishments
 
-- 600 automated tests run with no network calls (595 by default, plus 5 row-level security tests against PostgreSQL in Docker). They cover a full scripted call through every layer, role-based access with a denial test for every role, tenant isolation, and scoring determinism checked in a separate process.
+- 695 automated tests run with no network calls (690 by default, plus 5 row-level security tests against PostgreSQL in Docker). They cover a full scripted call through every layer, role-based access with a denial test for every role, tenant isolation, and scoring determinism checked in a separate process.
 - Every log line carries a correlation ID, and no log line contains caller speech or phone numbers.
 - [UPDATE AFTER LIVE TEST: live call results and measured end-to-end latency.]
 
