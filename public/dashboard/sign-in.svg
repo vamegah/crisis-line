@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" role="img" aria-label="A trainer with a headset at a laptop">
+  <!-- Original illustration for the CrisisLine dashboard sign-in page. -->
+  <ellipse cx="170" cy="206" rx="150" ry="22" fill="#f7e4e8"/>
+  <path d="M20 200 C 70 150, 130 175, 170 160 S 280 120, 310 150 L 310 210 L 20 210 Z" fill="#f2d3da" opacity="0.7"/>
+  <!-- speech bubble -->
+  <g transform="translate(222 34)">
+    <rect x="0" y="0" width="72" height="46" rx="12" fill="#ffffff" stroke="#8b2332" stroke-width="3"/>
+    <path d="M18 44 L 12 60 L 32 45" fill="#ffffff" stroke="#8b2332" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="22" cy="23" r="4.5" fill="#8b2332"/>
+    <circle cx="36" cy="23" r="4.5" fill="#8b2332"/>
+    <circle cx="50" cy="23" r="4.5" fill="#8b2332"/>
+  </g>
+  <!-- person -->
+  <path d="M96 196 C 96 150, 118 132, 150 132 S 204 150, 204 196 Z" fill="#8b2332"/>
+  <path d="M136 132 L 150 152 L 164 132" fill="#f3d0bd"/>
+  <rect x="142" y="114" width="16" height="22" rx="6" fill="#f3d0bd"/>
+  <ellipse cx="150" cy="92" rx="30" ry="33" fill="#f3d0bd"/>
+  <path d="M119 92 C 116 58, 140 52, 152 54 C 172 54, 186 66, 182 94 C 178 80, 168 72, 150 72 C 134 72, 124 80, 119 92 Z" fill="#5b2730"/>
+  <path d="M119 92 C 117 110, 122 126, 128 132 C 124 116, 124 104, 125 92 Z" fill="#5b2730"/>
+  <circle cx="140" cy="96" r="2.6" fill="#3b1a20"/>
+  <circle cx="161" cy="96" r="2.6" fill="#3b1a20"/>
+  <path d="M143 110 C 147 114, 154 114, 158 110" fill="none" stroke="#a8505c" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- headset -->
+  <path d="M116 92 C 116 60, 184 60, 184 92" fill="none" stroke="#3b1a20" stroke-width="5" stroke-linecap="round"/>
+  <rect x="108" y="84" width="14" height="22" rx="6" fill="#3b1a20"/>
+  <rect x="178" y="84" width="14" height="22" rx="6" fill="#3b1a20"/>
+  <path d="M116 104 C 118 120, 130 122, 142 120" fill="none" stroke="#3b1a20" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="144" cy="120" r="4" fill="#3b1a20"/>
+  <!-- laptop -->
+  <path d="M104 150 L 196 150 L 206 196 L 94 196 Z" fill="#e9eef3" stroke="#8b2332" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="78" y="194" width="144" height="10" rx="5" fill="#8b2332"/>
+  <path d="M150 182 C 140 175, 136 170, 136 166 C 136 162, 140 159, 144 159 C 147 159, 149 161, 150 163 C 151 161, 153 159, 156 159 C 160 159, 164 162, 164 166 C 164 170, 160 175, 150 182 Z" fill="none" stroke="#8b2332" stroke-width="2.6" stroke-linejoin="round"/>
+</svg>

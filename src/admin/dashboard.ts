@@ -18,6 +18,9 @@ const FILES: Record<string, { file: string; type: string }> = {
   '/dashboard': { file: 'index.html', type: 'text/html; charset=utf-8' },
   '/dashboard/app.js': { file: 'app.js', type: 'text/javascript; charset=utf-8' },
   '/dashboard/style.css': { file: 'style.css', type: 'text/css; charset=utf-8' },
+  // Redesign 2026-12-31: vendored Lucide icons (ISC) and the sign-in illustration.
+  '/dashboard/icons.js': { file: 'icons.js', type: 'text/javascript; charset=utf-8' },
+  '/dashboard/sign-in.svg': { file: 'sign-in.svg', type: 'image/svg+xml; charset=utf-8' },
 };
 
 /** Serves the dashboard page. The page holds no data; everything comes from the authenticated API. */

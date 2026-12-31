@@ -109,3 +109,22 @@ Responses are `no-store`.
 ## Page security
 
 `/dashboard` is plain HTML and JavaScript with no dependencies. It is served with `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; ...`, `X-Frame-Options: DENY` and `nosniff`. All API text is rendered with `textContent`; lint rules forbid `innerHTML`, `outerHTML` and `insertAdjacentHTML` in `public/`.
+
+Redesign (2026-12-31): the page is still plain JavaScript with no build step and no dependencies, under the same policy. Icons are built as SVG elements with `createElementNS`, never from markup. The page has no inline scripts or styles (a test checks this).
+
+## Layout
+
+- **Sidebar** with the CrisisLine mark, the sections the signed-in role can use, Help, the signed-in user and Sign out. Hiding a section is for display only; the server still checks every request. On narrow screens the sidebar becomes a top bar with a menu button.
+- **Simulation banner** on every screen, unchanged.
+- **Hash routes** so the browser's back button and links work: `#/dashboard`, `#/sessions`, `#/sessions/<id>`, `#/cohorts`, `#/assignments`, `#/scenarios`, `#/drafts`, `#/drafts/<id>`, `#/help`.
+- **Dashboard:** summary cards, the 5 latest sessions, open assignments and the 3 most missed rubric items, all from the existing API.
+- **Summary cards** on Dashboard and Sessions use the cohort report's definitions when the role may read it (completed = an outcome was reached, over finished sessions); otherwise they are counted from the session list.
+- **Sessions:** search by session or scenario, and filters for status and consent, all in the browser. Session IDs show their first block; the full ID is in the tooltip and on the detail page.
+- **Cohort report:** the trainee count is a badge. The report covers every trainee the user can see; it has no per-cohort choice (that would need an API change).
+- **Scenarios:** "New draft" opens Drafts; scenarios are only published from checked drafts with the command line.
+
+Components in `public/dashboard/app.js`: `PageHeader`, `MetricCard`, `Card`/`FormCard`, `DataTable`, `EmptyState`, `Notice`, `StatusBadge`, `field`.
+
+## Third-party assets
+
+`public/dashboard/icons.js` holds 39 icons from Lucide (https://lucide.dev), copied from the npm package `lucide-static` 1.98.0 (`icon-nodes.json`). The file carries Lucide's ISC license and, for icons derived from Feather, Feather's MIT license, as the licenses require. `public/dashboard/sign-in.svg` is an original drawing for this project. Fonts are the system font stack; nothing is loaded from other sites.

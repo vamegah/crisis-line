@@ -28,7 +28,18 @@ export default tseslint.config(
     languageOptions: {
       ...tseslint.configs.disableTypeChecked.languageOptions,
       sourceType: 'module',
-      globals: { document: 'readonly', sessionStorage: 'readonly', fetch: 'readonly', Node: 'readonly' },
+      globals: {
+        document: 'readonly',
+        sessionStorage: 'readonly',
+        fetch: 'readonly',
+        Node: 'readonly',
+        // Dashboard redesign: hash routing, confirmations and copy-to-clipboard.
+        window: 'readonly',
+        location: 'readonly',
+        Element: 'readonly',
+        confirm: 'readonly',
+        navigator: 'readonly',
+      },
     },
     rules: {
       ...tseslint.configs.disableTypeChecked.rules,
