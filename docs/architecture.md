@@ -75,7 +75,7 @@ Invalid transitions are rejected (`src/simulation/lifecycle.ts`). Every transiti
 2. **Safety first.** An emergency phrase stops the simulation and gives real-world guidance; a stop phrase ends it. No model call happens for these turns.
 3. **Consent.** The first answer after the greeting is the transcript consent answer (DTMF 1 or 2, or voice).
 4. **Deterministic shortcuts:** unintelligible speech, "repeat that", and handoff requests are handled without the model.
-5. **Prompt.** The prompt is built from the persona sheet, the scenario state and only the facts the active character may state now, plus recent turns.
+5. **Prompt.** The prompt is built from the persona sheet, the scenario state and only the facts the active character may state now, plus recent turns. With `PAST_CALL_MEMORY=true` (decision 0017) it also gets a short note on how the trainee's last 3 calls in the scenario went: outcomes and rubric results from stored records, never words from those calls.
 6. **Model reply validation:** JSON shape, length, undisclosed facts (declared ids and leak phrases), content policy, exact repeats. Any failure gives a persona fallback line.
 7. **Engine update.** Model observations become scenario signals only if the signal exists in the scenario and its quote is really in the caller's words. The engine decides transitions and disclosures.
 8. **Transcript.** It is stored, redacted, only if consent was granted.

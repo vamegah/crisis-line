@@ -151,6 +151,7 @@ jobs:
           LOG_LEVEL: ${{ vars.LOG_LEVEL }}
           DIALOGUE_STREAMING: ${{ vars.DIALOGUE_STREAMING }}
           MODEL_TURN_MAX_MS: ${{ vars.MODEL_TURN_MAX_MS }}
+          PAST_CALL_MEMORY: ${{ vars.PAST_CALL_MEMORY }}
         run: |
           put() {
             local name="$1" type="$2" value="${!1}"
@@ -168,7 +169,7 @@ jobs:
           done
           for name in DIALOGUE_PROVIDER OPENAI_MODEL OPENAI_REASONING_EFFORT DEFAULT_TENANT_ID \
                       SCENARIO_MENU PIN_ENTRY_ENABLED AUTO_ENROLL_COHORT_ID LOG_LEVEL \
-                      DIALOGUE_STREAMING MODEL_TURN_MAX_MS; do
+                      DIALOGUE_STREAMING MODEL_TURN_MAX_MS PAST_CALL_MEMORY; do
             put "$name" String
           done
 

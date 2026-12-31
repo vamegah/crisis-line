@@ -6,7 +6,6 @@ import {
   MENU_DEFAULT_MESSAGE,
   MENU_INTRO,
   MENU_RETRY_MESSAGE,
-  OPENING_GREETING,
   PIN_ACCEPTED_MESSAGE,
   PIN_FAILED_MESSAGE,
   PIN_PROMPT,
@@ -55,10 +54,25 @@ export interface CallSetupDeps {
   pinFailures: FailureCounter;
   /** Relay TwiML for the session with the given welcome greeting. */
   connect: (session: SessionRecord, greeting: string) => string;
+  /** The training notice to speak (decision 0017 adds a sentence when past-call memory is on). */
+  notice?: string;
 }
 
 export class CallSetup {
-  constructor(private readonly deps: CallSetupDeps) {}
+  private readonly notice: string;
+
+
+
+  constructor(private readonly deps: CallSetupDeps) {
+    this.notice = deps.notice ?? TRAINING_NOTICE;
+  }
+
+
+  /** Notice, then consent question: the Relay greeting when nothing was spoken before. */
+  get openingGreeting(): string {
+    return `${this.notice} ${CONSENT_QUESTION}`;
+  }
+
 
   /** Whether calls ask for a PIN; then the trainee is not linked by number at the webhook. */
   get pinEntryEnabled(): boolean {
@@ -98,9 +112,9 @@ export class CallSetup {
   /** First TwiML for a new (or repeated) voice webhook. `session` is CREATED. */
   async start(call: CallContext, session: SessionRecord, from: string | undefined, log: FastifyBaseLogger): Promise<string> {
     if (this.deps.pinEntryEnabled) {
-      if (!this.deps.pinFailures.blocked(this.pinKey(call, from))) return this.pinStep([TRAINING_NOTICE], 1);
+      if (!this.deps.pinFailures.blocked(this.pinKey(call, from))) return this.pinStep([this.notice], 1);
       log.warn('pin entry skipped: too many failed attempts for this caller');
-      return this.afterTrainee(call, session, await this.deps.traineeFor(call.tenant, from), 'caller_number', [TRAINING_NOTICE], undefined);
+      return this.afterTrainee(call, session, await this.deps.traineeFor(call.tenant, from), 'caller_number', [this.notice], undefined);
     }
     return this.afterTrainee(call, session, session.traineeId, undefined, undefined, undefined);
   }
@@ -168,7 +182,7 @@ export class CallSetup {
       return this.finish(call, current, { id: only.scenarioId, version: only.scenarioVersion }, traineeId, 'assignment', message, sayBefore);
     }
     if (call.menu.length > 1) {
-      const before = [...(sayBefore ?? [TRAINING_NOTICE]), ...(message === undefined ? [] : [message])];
+      const before = [...(sayBefore ?? [this.notice]), ...(message === undefined ? [] : [message])];
       return this.menuStep(call, before, 1);
     }
     const first = call.menu[0];
@@ -198,11 +212,11 @@ export class CallSetup {
         })) ?? session;
     }
     // Nothing spoken yet: unchanged pre-G6 greeting (notice, then consent question).
-    if (sayBefore === undefined) return this.deps.connect(current, message === undefined ? OPENING_GREETING : `${message} ${OPENING_GREETING}`);
+    if (sayBefore === undefined) return this.deps.connect(current, message === undefined ? this.openingGreeting : `${message} ${this.openingGreeting}`);
     const spoken = [...sayBefore, ...(message === undefined ? [] : [message])];
     // The notice was already spoken by <Say>; Relay asks for consent. Messages go in the greeting.
-    const prefix = spoken.filter((t) => t !== TRAINING_NOTICE);
-    const notice = spoken.includes(TRAINING_NOTICE) ? [TRAINING_NOTICE] : [];
+    const prefix = spoken.filter((t) => t !== this.notice);
+    const notice = spoken.includes(this.notice) ? [this.notice] : [];
     return this.deps.connect(current, [...notice, ...prefix, CONSENT_QUESTION].join(' '));
   }
 }

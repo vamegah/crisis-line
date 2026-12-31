@@ -29,6 +29,7 @@ Incident response teams read playbooks but rarely practice the conversation itse
 - Say "stop simulation" to end. An emergency phrase stops the fiction and points to real help.
 - After the call, a rubric scores the trainee's behaviors with fixed rules, for example open questions, acknowledging emotion, verifying before terms, no unauthorized promises and securing more time. Every score item cites transcript turns.
 - Four fictional scenarios in total: the ransomware call, a hostile customer, a supplier crisis with a legal escalation, and an internal incident bridge. Each has two characters with distinct voices and its own rubric. Callers pick one with a key-press menu.
+- Call again and the characters can remember how your earlier attempts went, for example that you never asked for proof last time. They know outcomes and rubric results, never what you said. [UPDATE AFTER LIVE TEST: confirm on a live call; only if `PAST_CALL_MEMORY` is on for judging.]
 - Trainers see the transcript, timeline, handoffs, score and feedback in a role-based dashboard, with cohort reports, frequently missed rubric items, scenario assignments with deadlines, and a draft editor for new scenarios.
 
 ## How we built it
@@ -62,7 +63,7 @@ The repository was created on December 29, 2026, inside the submission period (D
 
 ## What's next
 
-Single sign-on, SCORM/xAPI export, SMS or email scorecards, and characters that remember a trainee's earlier calls (off by default today; it would need explicit consent). None of these are built; the full comparison with our original brief is in `docs/brief-traceability.md`.
+Single sign-on, SCORM/xAPI export, and SMS or email scorecards. None of these are built; the full comparison with our original brief is in `docs/brief-traceability.md`.
 
 ## Testing instructions for judges
 

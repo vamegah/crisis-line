@@ -32,6 +32,11 @@ export interface PromptOptions {
    * checked before any speech is played.
    */
   speechLast?: boolean;
+  /**
+   * Past-call memory (decision 0017): a note on how the trainee's earlier calls went. Built from
+   * outcomes and rubric results only, never words from those calls.
+   */
+  pastCalls?: string;
 }
 
 const OUTPUT_FORMAT =
@@ -107,6 +112,7 @@ export function buildDialogueInput(
   const current = history.slice(split);
 
   let system = buildSystemPrompt(def, persona, state, opts);
+  if (opts.pastCalls !== undefined) system += `\n\n${opts.pastCalls}`;
   if (summary !== undefined) {
     system += `\n\nSUMMARY OF THE CALL SO FAR (older turns are no longer shown):\n${summary}`;
   }

@@ -13,6 +13,7 @@ import { buildSessionSummary } from '../memory/summary.js';
 import type { TranscriptService } from '../memory/transcript.js';
 import type { ScenarioState } from '../scenarios/engine.js';
 import type { SessionRecord, TenantContext } from '../store/types.js';
+import type { PastCallsService } from './past-calls-service.js';
 import type { ScenarioService } from './scenario-service.js';
 import { classifyUtterance } from './utterance.js';
 
@@ -69,6 +70,8 @@ export interface DialogueServiceDeps {
   streaming?: boolean;
   /** MODEL_TURN_MAX_MS: longest a streamed reply may run. */
   modelTurnMaxMs?: number;
+  /** PAST_CALL_MEMORY (decision 0017): set only when the feature is on. */
+  pastCalls?: Pick<PastCallsService, 'load'>;
 }
 
 /**
@@ -78,6 +81,8 @@ export interface DialogueServiceDeps {
 export class DialogueService {
   private readonly failures = new Map<string, number>();
   private readonly speakers = new Map<string, string>();
+  /** Past-call note per session, loaded on the first model turn (decision 0017). */
+  private readonly pastCallNotes = new Map<string, string | undefined>();
 
   constructor(private readonly deps: DialogueServiceDeps) {}
 
@@ -202,7 +207,11 @@ export class DialogueService {
       summary = buildSessionSummary(def, state);
       await this.deps.transcripts.saveSummary(ctx, session, summary);
     }
-    const input = buildDialogueInput(def, persona, state, memory.history(session.id), utterance, summary, { speechLast });
+    const pastCalls = await this.pastCallsNote(ctx, session, log);
+    const input = buildDialogueInput(def, persona, state, memory.history(session.id), utterance, summary, {
+      speechLast,
+      ...(pastCalls === undefined ? {} : { pastCalls }),
+    });
     return { turn: { def, state, persona, previous, log, input } };
   }
 
@@ -358,6 +367,27 @@ export class DialogueService {
     this.deps.memory.clear(sessionId);
     this.failures.delete(sessionId);
     this.speakers.delete(sessionId);
+    this.pastCallNotes.delete(sessionId);
+  }
+
+  /**
+   * The past-call note for this session, loaded once. Only counts are logged, never the note.
+   * A failure to load means no memory for the call, not a failed turn.
+   */
+  private async pastCallsNote(ctx: TenantContext, session: SessionRecord, log: Logger): Promise<string | undefined> {
+    const loader = this.deps.pastCalls;
+    if (loader === undefined) return undefined;
+    if (this.pastCallNotes.has(session.id)) return this.pastCallNotes.get(session.id);
+    let note: string | undefined;
+    try {
+      const loaded = await loader.load(ctx, session);
+      note = loaded.note;
+      log.info({ earlierCalls: loaded.earlierCalls }, 'past-call memory loaded');
+    } catch (err) {
+      log.warn({ err }, 'past-call memory could not be loaded; continuing without it');
+    }
+    this.pastCallNotes.set(session.id, note);
+    return note;
   }
 
   /**

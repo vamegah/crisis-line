@@ -7,7 +7,7 @@ import { loadScenarioDirectory, type ScenarioRegistry } from '../src/scenarios/r
 import type { ScenarioDefinition } from '../src/scenarios/schema.js';
 import { HandoffController } from '../src/handoffs/controller.js';
 import { ConversationMemory } from '../src/memory/conversation.js';
-import { DialogueService } from '../src/simulation/dialogue-service.js';
+import { DialogueService, type DialogueServiceDeps } from '../src/simulation/dialogue-service.js';
 import { ScenarioService } from '../src/simulation/scenario-service.js';
 import { SessionService, type Clock, type Timers } from '../src/simulation/session-service.js';
 import { InMemorySessionRepository } from '../src/store/memory.js';
@@ -261,6 +261,8 @@ export function makeStack(
     /** Decision 0016: a streaming fake model and DIALOGUE_STREAMING on. */
     streaming?: boolean;
     modelTurnMaxMs?: number;
+    /** Decision 0017: a past-call memory loader. */
+    pastCalls?: DialogueServiceDeps['pastCalls'];
   } = {},
 ) {
   const repo = opts.repo ?? new InMemorySessionRepository();
@@ -304,6 +306,7 @@ export function makeStack(
     transcripts,
     streaming: opts.streaming ?? false,
     modelTurnMaxMs: opts.modelTurnMaxMs ?? 15_000,
+    ...(opts.pastCalls === undefined ? {} : { pastCalls: opts.pastCalls }),
   });
   const scoring = new ScoringService({
     repo,

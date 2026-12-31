@@ -1,5 +1,5 @@
 # Plan: browser calling with a judge passcode (Q23)
-Status: APPROVED by the owner 2026-12-30. Approval turns this into decision 0017.
+Status: APPROVED by the owner 2026-12-30. To be recorded as decision 0018 (0017 went to past-call memory, built first).
 
 ## Why
 The contest page says browser calls through the Voice JavaScript SDK cost less than phone calls and that judges can use the same page to try a project. The rules accept "a link to a website, functioning demo ... a phone number ... or a way to trigger an outbound call" for testing. The phone number stays the main path; the browser page is a second way in.
@@ -43,7 +43,7 @@ UNVERIFIED: the exact `From` and `To` values on our webhook for a browser call (
 | `public/call/index.html`, `app.js`, `style.css` (new) | The page. |
 | `src/app.ts` | Register the routes when configured. |
 | `.github/workflows/deploy.yml`, `docs/operations/local-setup.md` | New variables and secrets; setup steps. |
-| Decision 0017, `docs/integration-evidence.md`, `docs/submission/judge-access.md`, `docs/submission/devpost.md` | Record and document. |
+| Decision 0018, `docs/integration-evidence.md`, `docs/submission/judge-access.md`, `docs/submission/devpost.md` | Record and document. |
 
 No store schema change. No change to scoring or retention.
 
