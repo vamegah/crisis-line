@@ -80,6 +80,74 @@ export class FakeDialogueModel implements DialogueModel {
   }
 }
 
+/** One scripted streamed reply: text pieces, then optionally an error or a hang until aborted. */
+export interface ScriptedStream {
+  pieces: string[];
+  then?: 'complete' | 'hang' | Error;
+}
+
+/**
+ * Streaming fake (decision 0016). `stream()` yields scripted pieces; `generate()` behaves like
+ * FakeDialogueModel. Records whether each stream saw its signal aborted.
+ */
+export class FakeStreamingModel extends FakeDialogueModel {
+  private readonly streams: ScriptedStream[] = [];
+  readonly streamInputs: DialogueInput[] = [];
+  readonly aborted: boolean[] = [];
+
+  enqueueStream(...items: ScriptedStream[]): this {
+    this.streams.push(...items);
+    return this;
+  }
+
+  /** Convenience: a valid turn with speech last, split into pieces of `size` characters. */
+  streamReply(
+    turn: { speech: string; observations?: { signal: string; quote: string }[]; discloseFacts?: string[]; requestTransition?: { to: string; reason: string } | null },
+    size = 4,
+    then: ScriptedStream['then'] = 'complete',
+  ): this {
+    const text = JSON.stringify({ observations: turn.observations ?? [], discloseFacts: turn.discloseFacts ?? [], requestTransition: turn.requestTransition ?? null, speech: turn.speech });
+    const pieces: string[] = [];
+    for (let i = 0; i < text.length; i += size) pieces.push(text.slice(i, i + size));
+    return this.enqueueStream({ pieces, then });
+  }
+
+  async *stream(input: DialogueInput, signal: AbortSignal): AsyncGenerator<string> {
+    this.streamInputs.push(input);
+    const index = this.aborted.push(false) - 1;
+    // "Aborted" means stopped before the scripted end: by the signal, or by the consumer closing
+    // the stream early. Cleanup after a finished stream does not count.
+    let finished = false;
+    signal.addEventListener('abort', () => {
+      if (!finished) this.aborted[index] = true;
+    });
+    const next = this.streams.shift() ?? { pieces: [JSON.stringify({ observations: [], discloseFacts: [], requestTransition: null, speech: 'Fake streamed reply.' })] };
+    try {
+      for (const piece of next.pieces) {
+        await Promise.resolve();
+        if (signal.aborted) throw new Error('aborted');
+        yield piece;
+      }
+      if (next.then instanceof Error) {
+        finished = true;
+        throw next.then;
+      }
+      if (next.then === 'hang') {
+        await new Promise<void>((_resolve, reject) => {
+          if (signal.aborted) reject(new Error('aborted'));
+          signal.addEventListener('abort', () => {
+            reject(new Error('aborted'));
+          });
+        });
+      }
+      finished = true;
+    } finally {
+      if (!finished) this.aborted[index] = true;
+      finished = true;
+    }
+  }
+}
+
 let registryCache: ScenarioRegistry | undefined;
 /** Loads the real scenario files from scenarios/. */
 export function makeRegistry(): ScenarioRegistry {
@@ -184,7 +252,16 @@ export class FakeTimers implements Timers {
 
 /** Builds the session, scenario, dialogue and handoff services over an in-memory store. */
 export function makeStack(
-  opts: { modelTimeoutMs?: number; maxFailures?: number; handoffTimeoutMs?: number; memoryTurns?: number; repo?: Store } = {},
+  opts: {
+    modelTimeoutMs?: number;
+    maxFailures?: number;
+    handoffTimeoutMs?: number;
+    memoryTurns?: number;
+    repo?: Store;
+    /** Decision 0016: a streaming fake model and DIALOGUE_STREAMING on. */
+    streaming?: boolean;
+    modelTurnMaxMs?: number;
+  } = {},
 ) {
   const repo = opts.repo ?? new InMemorySessionRepository();
   const sink = new LogSink();
@@ -201,7 +278,7 @@ export function makeStack(
     defaultScenario: DEMO_SCENARIO,
   });
   const scenarios = new ScenarioService({ registry: makeRegistry(), events: repo, clock, logger });
-  const model = new FakeDialogueModel();
+  const model = new FakeStreamingModel();
   const memory = new ConversationMemory(opts.memoryTurns ?? 20);
   const transcripts = new TranscriptService({ repo, clock, logger });
   const consent = new ConsentService({ repo, clock, logger, maxUnclearAnswers: 1 });
@@ -225,6 +302,8 @@ export function makeStack(
     maxConsecutiveFailures: opts.maxFailures ?? 3,
     handoffs,
     transcripts,
+    streaming: opts.streaming ?? false,
+    modelTurnMaxMs: opts.modelTurnMaxMs ?? 15_000,
   });
   const scoring = new ScoringService({
     repo,

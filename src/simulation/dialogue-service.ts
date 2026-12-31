@@ -1,9 +1,11 @@
 import type { Logger } from 'pino';
 import { generateWithTimeout } from '../adapters/model/types.js';
-import type { DialogueModel } from '../characters/dialogue-types.js';
+import type { DialogueInput, DialogueModel } from '../characters/dialogue-types.js';
 import type { HandoffController } from '../handoffs/controller.js';
 import { isHandoffRequest } from '../handoffs/request.js';
-import { validateModelTurn } from '../characters/output.js';
+import { SpeechGate, validateModelTurn, validateTurnFields, type ValidTurnFields } from '../characters/output.js';
+import { TurnStreamReader } from '../characters/stream-reader.js';
+import type { ScenarioDefinition } from '../scenarios/schema.js';
 import { pickLine, type Persona, type PersonaRegistry } from '../characters/persona.js';
 import { buildDialogueInput } from '../characters/prompt.js';
 import type { ConversationMemory } from '../memory/conversation.js';
@@ -25,7 +27,33 @@ export interface TurnResult {
   endReason?: 'scenario_completed' | 'model_unavailable';
   /** When set, the caller hears `speech` (the bridge line) and the call moves to another character. */
   handoff?: { handoffId: string; handoffData: string };
+  /**
+   * Streaming (decision 0016): `speech` was already sent sentence by sentence. The caller sends
+   * `tail` (empty, or the closing line) to end the reply. `stopped` names why it ended early.
+   */
+  streamed?: { tail: string; stopped: string | undefined };
 }
+
+/** Receives each checked sentence of a streamed reply. */
+export interface TurnSink {
+  sentence(text: string): void;
+}
+
+interface PreparedTurn {
+  def: ScenarioDefinition;
+  state: ScenarioState;
+  persona: Persona;
+  previous: string | undefined;
+  log: Logger;
+  input: DialogueInput;
+}
+
+type StreamOutcome =
+  | { kind: 'whole'; raw: string }
+  | { kind: 'failed'; reason: string; detail?: string }
+  | { kind: 'spoken'; fields: ValidTurnFields; gate: SpeechGate; stop: string | undefined };
+
+const errorName = (err: unknown): string => (err instanceof Error ? err.name : 'error');
 
 export interface DialogueServiceDeps {
   scenarios: ScenarioService;
@@ -37,6 +65,10 @@ export interface DialogueServiceDeps {
   maxConsecutiveFailures: number;
   handoffs: HandoffController;
   transcripts: TranscriptService;
+  /** DIALOGUE_STREAMING (decision 0016). Off unless set. */
+  streaming?: boolean;
+  /** MODEL_TURN_MAX_MS: longest a streamed reply may run. */
+  modelTurnMaxMs?: number;
 }
 
 /**
@@ -67,6 +99,72 @@ export class DialogueService {
   }
 
   async handleTurn(ctx: TenantContext, session: SessionRecord, utterance: string): Promise<TurnResult> {
+    const prepared = await this.prepareTurn(ctx, session, utterance, false);
+    if ('early' in prepared) return prepared.early;
+    const turn = prepared.turn;
+    let raw: string | undefined;
+    try {
+      raw = await generateWithTimeout(this.deps.model, turn.input, this.deps.modelTimeoutMs);
+    } catch (err) {
+      turn.log.warn({ err, model: this.deps.model.name }, 'dialogue model failed');
+    }
+    return this.completeWholeReply(ctx, session, utterance, turn, raw);
+  }
+
+  /**
+   * Like handleTurn, but streams the reply (decision 0016): each sentence goes to `sink` as soon
+   * as it has passed its checks. The fields before `speech` are checked before any sentence.
+   * When the result has `streamed`, part of the line was already sent and the caller sends only
+   * `streamed.tail` to close the reply. Falls back to handleTurn when streaming is off or the
+   * model cannot stream. Aborting `signal` (caller interruption) stops the reply.
+   */
+  async streamTurn(
+    ctx: TenantContext,
+    session: SessionRecord,
+    utterance: string,
+    sink: TurnSink,
+    signal: AbortSignal,
+  ): Promise<TurnResult> {
+    const model = this.deps.model;
+    const stream = model.stream?.bind(model);
+    if (this.deps.streaming !== true || stream === undefined) return this.handleTurn(ctx, session, utterance);
+    const prepared = await this.prepareTurn(ctx, session, utterance, true);
+    if ('early' in prepared) return prepared.early;
+    const turn = prepared.turn;
+    const outcome = await this.runStream(stream, turn, utterance, sink, signal);
+
+    if (outcome.kind === 'whole') return this.completeWholeReply(ctx, session, utterance, turn, outcome.raw);
+    if (outcome.kind === 'failed') {
+      turn.log.warn({ reason: outcome.reason, detail: outcome.detail, model: model.name }, 'streamed model reply rejected before speaking');
+      return this.fallback(ctx, session, utterance, turn);
+    }
+
+    this.failures.delete(session.id);
+    const { fields, gate, stop } = outcome;
+    if (stop !== undefined) turn.log.warn({ reason: stop, sentences: gate.sentences }, 'streamed reply stopped early');
+    if (fields.rejectedObservations.length > 0) turn.log.info({ rejected: fields.rejectedObservations }, 'model observations rejected');
+    // Declared facts and transitions count only for a complete reply; a fact stated in the
+    // spoken part counts either way.
+    const disclosures = new Set(gate.disclosures);
+    if (stop === undefined) for (const id of fields.declared) if (!turn.state.disclosedFacts.includes(id)) disclosures.add(id);
+    const after = await this.recordTurn(ctx, session, utterance, gate.spoken, fields.signals, {
+      disclosures: [...disclosures],
+      requestTransition: stop === undefined ? fields.requestTransition : undefined,
+    });
+    if (after.outcome) {
+      const closing = turn.persona.closingLines[after.outcome.kind];
+      return { speech: `${gate.spoken} ${closing}`, kind: 'closing', endReason: 'scenario_completed', streamed: { tail: closing, stopped: stop } };
+    }
+    return { speech: gate.spoken, kind: 'npc', streamed: { tail: '', stopped: stop } };
+  }
+
+  /** Loads the turn context and handles the deterministic shortcuts (no model call). */
+  private async prepareTurn(
+    ctx: TenantContext,
+    session: SessionRecord,
+    utterance: string,
+    speechLast: boolean,
+  ): Promise<{ early: TurnResult } | { turn: PreparedTurn }> {
     const { def, state } = await this.deps.scenarios.load(ctx, session);
     const persona = this.personaFor(session, state);
     this.speakers.set(session.id, persona.id);
@@ -77,20 +175,26 @@ export class DialogueService {
 
     const kind = classifyUtterance(utterance);
     if (kind === 'unintelligible') {
-      return { speech: pickLine(persona.clarificationLines, state.npcTurns, previous), kind: 'clarify' };
+      return { early: { speech: pickLine(persona.clarificationLines, state.npcTurns, previous), kind: 'clarify' } };
     }
     if (kind === 'repeat_request' || kind === 'slow_down_request') {
       // Repeat the last line exactly; it is not a new turn and changes no state.
-      return previous !== undefined
-        ? { speech: previous, kind: 'repeat' }
-        : { speech: pickLine(persona.clarificationLines, state.npcTurns), kind: 'clarify' };
+      return {
+        early:
+          previous !== undefined
+            ? { speech: previous, kind: 'repeat' }
+            : { speech: pickLine(persona.clarificationLines, state.npcTurns), kind: 'clarify' },
+      };
     }
     if (isHandoffRequest(utterance)) {
       // Deterministic: the engine decides; no model call for handoff requests.
       const h = await this.deps.handoffs.request(ctx, session, utterance);
-      return h.kind === 'authorized'
-        ? { speech: h.bridgeLine, kind: 'handoff', handoff: { handoffId: h.handoffId, handoffData: h.handoffData } }
-        : { speech: h.line, kind: 'handoff_refused' };
+      return {
+        early:
+          h.kind === 'authorized'
+            ? { speech: h.bridgeLine, kind: 'handoff', handoff: { handoffId: h.handoffId, handoffData: h.handoffData } }
+            : { speech: h.line, kind: 'handoff_refused' },
+      };
     }
 
     let summary: string | undefined;
@@ -98,13 +202,19 @@ export class DialogueService {
       summary = buildSessionSummary(def, state);
       await this.deps.transcripts.saveSummary(ctx, session, summary);
     }
-    const input = buildDialogueInput(def, persona, state, memory.history(session.id), utterance, summary);
-    let raw: string | undefined;
-    try {
-      raw = await generateWithTimeout(this.deps.model, input, this.deps.modelTimeoutMs);
-    } catch (err) {
-      log.warn({ err, model: this.deps.model.name }, 'dialogue model failed');
-    }
+    const input = buildDialogueInput(def, persona, state, memory.history(session.id), utterance, summary, { speechLast });
+    return { turn: { def, state, persona, previous, log, input } };
+  }
+
+  /** Validates a complete reply and applies it, or speaks a fallback line. */
+  private async completeWholeReply(
+    ctx: TenantContext,
+    session: SessionRecord,
+    utterance: string,
+    turn: PreparedTurn,
+    raw: string | undefined,
+  ): Promise<TurnResult> {
+    const { def, state, persona, previous, log } = turn;
     const validated =
       raw === undefined
         ? undefined
@@ -112,14 +222,7 @@ export class DialogueService {
 
     if (!validated?.ok) {
       if (validated) log.warn({ reason: validated.reason, detail: validated.detail }, 'model output rejected');
-      const count = (this.failures.get(session.id) ?? 0) + 1;
-      this.failures.set(session.id, count);
-      if (count >= this.deps.maxConsecutiveFailures) {
-        return { speech: MODEL_UNAVAILABLE_MESSAGE, kind: 'unavailable', endReason: 'model_unavailable' };
-      }
-      const speech = pickLine(persona.fallbackLines, state.npcTurns, previous);
-      await this.recordTurn(ctx, session, utterance, speech, []);
-      return { speech, kind: 'fallback' };
+      return this.fallback(ctx, session, utterance, turn);
     }
 
     this.failures.delete(session.id);
@@ -136,6 +239,109 @@ export class DialogueService {
       return { speech: `${validated.speech} ${closing}`, kind: 'closing', endReason: 'scenario_completed' };
     }
     return { speech: validated.speech, kind: 'npc' };
+  }
+
+  /** A rejected or missing reply: a fallback line, or the end of the call after too many. */
+  private async fallback(ctx: TenantContext, session: SessionRecord, utterance: string, turn: PreparedTurn): Promise<TurnResult> {
+    const count = (this.failures.get(session.id) ?? 0) + 1;
+    this.failures.set(session.id, count);
+    if (count >= this.deps.maxConsecutiveFailures) {
+      return { speech: MODEL_UNAVAILABLE_MESSAGE, kind: 'unavailable', endReason: 'model_unavailable' };
+    }
+    const speech = pickLine(turn.persona.fallbackLines, turn.state.npcTurns, turn.previous);
+    await this.recordTurn(ctx, session, utterance, speech, []);
+    return { speech, kind: 'fallback' };
+  }
+
+  /**
+   * Reads the model stream. Nothing is sent until the fields before `speech` pass; then every
+   * sentence is checked before it goes to the sink. A failure before the first sentence means
+   * nothing was spoken (`failed`); after it, the reply stops where it is (`stop`).
+   */
+  private async runStream(
+    stream: NonNullable<DialogueModel['stream']>,
+    turn: PreparedTurn,
+    utterance: string,
+    sink: TurnSink,
+    signal: AbortSignal,
+  ): Promise<StreamOutcome> {
+    const { def, state, persona, previous } = turn;
+    const controller = new AbortController();
+    const forward = () => {
+      controller.abort();
+    };
+    signal.addEventListener('abort', forward);
+    if (signal.aborted) controller.abort();
+    let sentAny = false;
+    let timedOut: 'first_sentence' | 'turn_cap' | undefined;
+    // MODEL_TIMEOUT_MS bounds the wait for the first sentence; MODEL_TURN_MAX_MS bounds the reply.
+    const firstTimer = setTimeout(() => {
+      if (!sentAny) {
+        timedOut = 'first_sentence';
+        controller.abort();
+      }
+    }, this.deps.modelTimeoutMs);
+    const capTimer = setTimeout(() => {
+      timedOut = 'turn_cap';
+      controller.abort();
+    }, this.deps.modelTurnMaxMs ?? 15_000);
+
+    const reader = new TurnStreamReader();
+    const gate = new SpeechGate({ def, persona, state, previousNpcLine: previous });
+    let fields: ValidTurnFields | undefined;
+    let whole = false;
+    let stop: string | undefined;
+    try {
+      for await (const delta of stream(turn.input, controller.signal)) {
+        for (const ev of reader.push(delta)) {
+          if (whole || stop !== undefined) break;
+          if (ev.kind === 'fields') {
+            const f = validateTurnFields(ev.fields, { def, state, utterance });
+            if (f.ok) fields = f;
+            else if (f.reason === 'invalid_schema') whole = true; // not streamable: check it whole at the end
+            else return { kind: 'failed', reason: f.reason, detail: f.detail };
+            continue;
+          }
+          if (fields === undefined) {
+            whole = true;
+            continue;
+          }
+          const r = gate.check(ev.text);
+          if (r.ok === true) {
+            if (r.text !== '') {
+              sink.sentence(r.text);
+              sentAny = true;
+            }
+          } else if (r.ok === 'limit') {
+            stop = 'too_long';
+          } else if (!sentAny) {
+            return { kind: 'failed', reason: r.reason, detail: r.detail };
+          } else {
+            stop = r.reason;
+          }
+        }
+        if (stop !== undefined) break;
+      }
+    } catch (err) {
+      if (!sentAny) return { kind: 'failed', reason: timedOut ?? (signal.aborted ? 'interrupted' : 'model_error'), detail: errorName(err) };
+      stop = timedOut ?? (signal.aborted ? 'interrupted' : 'model_error');
+    } finally {
+      clearTimeout(firstTimer);
+      clearTimeout(capTimer);
+      signal.removeEventListener('abort', forward);
+      controller.abort();
+    }
+
+    // Not streamable (fields missing or not first): nothing was sent; check the complete reply.
+    if (whole || fields === undefined) return { kind: 'whole', raw: reader.raw };
+    if (!sentAny) return { kind: 'failed', reason: stop ?? 'empty_speech' };
+    if (stop === undefined && !reader.speechEnded) stop = 'incomplete';
+    if (stop === undefined) {
+      // Second check of the whole reply, for the record only: it was spoken sentence by sentence.
+      const full = validateModelTurn(reader.raw, { def, persona, state, utterance, previousNpcLine: previous });
+      if (!full.ok) turn.log.info({ reason: full.reason, detail: full.detail }, 'streamed reply failed the whole-reply check');
+    }
+    return { kind: 'spoken', fields, gate, stop };
   }
 
   /** Line spoken when the caller is silent. Not a turn; changes no state. */

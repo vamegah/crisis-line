@@ -111,6 +111,8 @@ export function attachRelayWebSocket(app: FastifyInstance, deps: RelayWsDeps): W
         return;
       }
       const text = Buffer.isBuffer(data) ? data.toString('utf8') : Buffer.from(data as ArrayBuffer).toString('utf8');
+      // An interrupt must reach a streaming turn now, not after it (decision 0016).
+      connection.preview(text);
       chain = chain
         .then(() => connection.handleRaw(text))
         .catch((err: unknown) => {

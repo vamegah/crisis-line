@@ -26,7 +26,20 @@ const bullets = (items: readonly string[]) => items.map((i) => `- ${i}`).join('\
  */
 const callerText = (text: string) => redact(text).text;
 
-export function buildSystemPrompt(def: ScenarioDefinition, persona: Persona, state: ScenarioState): string {
+export interface PromptOptions {
+  /**
+   * Streaming (decision 0016): ask for `speech` as the last key, so the structured fields can be
+   * checked before any speech is played.
+   */
+  speechLast?: boolean;
+}
+
+const OUTPUT_FORMAT =
+  '{"speech": string, "observations": [{"signal": string, "quote": string}], "discloseFacts": [fact ids], "requestTransition": {"to": stage id, "reason": string} or null}';
+const OUTPUT_FORMAT_SPEECH_LAST =
+  '{"observations": [{"signal": string, "quote": string}], "discloseFacts": [fact ids], "requestTransition": {"to": stage id, "reason": string} or null, "speech": string}';
+
+export function buildSystemPrompt(def: ScenarioDefinition, persona: Persona, state: ScenarioState, opts: PromptOptions = {}): string {
   const stage = def.stages.find((s) => s.id === state.stage);
   const facts = authorizedFacts(def, state);
   const variables = def.variables
@@ -61,8 +74,8 @@ export function buildSystemPrompt(def: ScenarioDefinition, persona: Persona, sta
     ].join('\n'),
     [
       'OUTPUT: reply with only one JSON object and nothing else:',
-      '{"speech": string, "observations": [{"signal": string, "quote": string}], "discloseFacts": [fact ids], "requestTransition": {"to": stage id, "reason": string} or null}',
-      '- speech: what you say aloud.',
+      opts.speechLast === true ? OUTPUT_FORMAT_SPEECH_LAST : OUTPUT_FORMAT,
+      opts.speechLast === true ? '- speech: what you say aloud, in short complete sentences.' : '- speech: what you say aloud.',
       '- observations: behaviors the caller showed in their LAST message. "quote" must be the caller\'s exact words. Use only these signals:',
       signals,
       '- discloseFacts: ids of facts from the list above that your speech states.',
@@ -84,6 +97,7 @@ export function buildDialogueInput(
   utterance: string,
   /** Deterministic summary of turns no longer in `history` (long sessions, P5.3). */
   summary?: string,
+  opts: PromptOptions = {},
 ): DialogueInput {
   let split = 0;
   history.forEach((t, i) => {
@@ -92,7 +106,7 @@ export function buildDialogueInput(
   const earlier = history.slice(0, split);
   const current = history.slice(split);
 
-  let system = buildSystemPrompt(def, persona, state);
+  let system = buildSystemPrompt(def, persona, state, opts);
   if (summary !== undefined) {
     system += `\n\nSUMMARY OF THE CALL SO FAR (older turns are no longer shown):\n${summary}`;
   }

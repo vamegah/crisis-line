@@ -145,6 +145,18 @@ Accessed 2026-12-30. Nothing has been run against AWS yet; the templates and wor
 
 UNVERIFIED: the `t3.small` ($0.0208/h) and gp3 ($0.08/GB-month) prices come from third-party price lists, not the AWS pricing page. That Amazon Linux 2023 images include the AWS CLI, SSM Agent and cloud-init is assumed, not checked against AWS documentation this session; the first deploy will show it. The bootstrap role's permissions are written from the CloudFormation resources used; a missing permission would show up as a failed first deploy.
 
+### Streaming replies (decision 0016)
+Accessed 2026-12-30. Built and tested offline only; no streamed request has been sent to OpenAI and no streamed call made.
+| Item | Source | Contract used |
+|---|---|---|
+| Relay text tokens | twilio.com/docs/voice/conversationrelay/websocket-messages, "Text tokens message" | `{ type: 'text', token, last }`; `last: false` while more follows, `last: true` ends the reply; Twilio recommends streaming tokens as soon as available; tokens are not trimmed, so spaces are sent explicitly |
+| Key order | developers.openai.com/api/docs/guides/structured-outputs, "Key ordering" | Strict structured outputs emit keys in schema order (Responses API) |
+| Stream completion | Same guide, streaming example | Text deltas and `response.output_text.done` do not guarantee completion; check for the completed response |
+| Stream events | SDK `openai` 7.83.0 types (`ResponseStreamEvent`) | `response.output_text.delta` (`delta`), `response.refusal.delta`, `response.completed` (`response.usage`), `response.failed`, `response.incomplete` (`response.incomplete_details.reason`), `error`. The SDK itself throws on an `error` event |
+| Interruptions | Twilio blog "Add Token Streaming and Interruption Handling to a Twilio Voice OpenAI Integration" | Relay pauses TTS on caller speech and reports `utteranceUntilInterrupt`; the app keeps its own history |
+
+UNVERIFIED: time from the first `text` token to audio on a live call, how one-sentence `text` messages sound, and whether an empty `text` with `last: true` after an interruption has any audible effect.
+
 ### Caveats
 
 - A mid-session voice switch for character handoff is UNVERIFIED (open question Q4).

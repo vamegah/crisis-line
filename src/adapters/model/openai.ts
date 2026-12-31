@@ -70,6 +70,31 @@ export const NPC_TURN_SCHEMA = {
   additionalProperties: false,
 } as const;
 
+/**
+ * Streaming variant (decision 0016): the same fields with `speech` last. Structured Outputs
+ * "emits keys in the order they appear in the schema" (structured-outputs guide, "Key ordering",
+ * read 2026-12-30), so the fields can be checked before any speech is played.
+ */
+export const NPC_TURN_SCHEMA_SPEECH_LAST = {
+  type: 'object',
+  properties: {
+    observations: NPC_TURN_SCHEMA.properties.observations,
+    discloseFacts: NPC_TURN_SCHEMA.properties.discloseFacts,
+    requestTransition: NPC_TURN_SCHEMA.properties.requestTransition,
+    speech: NPC_TURN_SCHEMA.properties.speech,
+  },
+  required: ['observations', 'discloseFacts', 'requestTransition', 'speech'],
+  additionalProperties: false,
+} as const;
+
+/** SDK errors can carry request details; keep only the kind and HTTP status. */
+function requestError(err: unknown): ModelReplyError {
+  if (err instanceof ModelReplyError) return err;
+  const raw = typeof err === 'object' && err !== null && 'status' in err ? err.status : undefined;
+  const status = typeof raw === 'number' || typeof raw === 'string' ? String(raw) : 'none';
+  return new ModelReplyError(`request failed (${err instanceof Error ? err.name : 'error'}, status ${status})`);
+}
+
 export class OpenAIDialogueModel implements DialogueModel {
   readonly name: string;
   private readonly client: OpenAI;
@@ -88,25 +113,67 @@ export class OpenAIDialogueModel implements DialogueModel {
     });
   }
 
+  private body(input: DialogueInput, schema: typeof NPC_TURN_SCHEMA | typeof NPC_TURN_SCHEMA_SPEECH_LAST) {
+    return {
+      model: this.opts.model,
+      instructions: input.system,
+      input: input.messages.map((m) => ({ role: m.role, content: m.content })),
+      text: { format: { type: 'json_schema' as const, name: 'npc_turn', strict: true, schema } },
+      reasoning: { effort: this.opts.reasoningEffort },
+      max_output_tokens: this.opts.maxOutputTokens ?? 400,
+      store: false,
+    };
+  }
+
+  /**
+   * Streams the reply text (decision 0016). Yields `response.output_text.delta` pieces. Text
+   * deltas do not prove the reply completed (structured-outputs guide), so this throws unless
+   * `response.completed` arrives; refusals, failures and incomplete replies also throw.
+   */
+  async *stream(input: DialogueInput, signal: AbortSignal): AsyncGenerator<string> {
+    let events;
+    try {
+      events = await this.client.responses.create({ ...this.body(input, NPC_TURN_SCHEMA_SPEECH_LAST), stream: true }, { signal });
+    } catch (err) {
+      throw requestError(err);
+    }
+    let completed = false;
+    try {
+      for await (const event of events) {
+        switch (event.type) {
+          case 'response.output_text.delta':
+            yield event.delta;
+            break;
+          case 'response.refusal.delta':
+            throw new ModelReplyError('refused');
+          case 'response.failed':
+            throw new ModelReplyError('status failed');
+          case 'response.incomplete':
+            throw new ModelReplyError(`status incomplete${event.response.incomplete_details?.reason ? ` (${event.response.incomplete_details.reason})` : ''}`);
+          case 'error':
+            throw new ModelReplyError('stream error');
+          case 'response.completed':
+            completed = true;
+            if (event.response.usage) {
+              this.lastUsage = { inputTokens: event.response.usage.input_tokens, outputTokens: event.response.usage.output_tokens };
+            }
+            break;
+          default:
+            break;
+        }
+      }
+    } catch (err) {
+      throw requestError(err);
+    }
+    if (!completed) throw new ModelReplyError('stream ended before the reply completed');
+  }
+
   async generate(input: DialogueInput, signal: AbortSignal): Promise<string> {
     let response;
     try {
-      response = await this.client.responses.create(
-        {
-          model: this.opts.model,
-          instructions: input.system,
-          input: input.messages.map((m) => ({ role: m.role, content: m.content })),
-          text: { format: { type: 'json_schema', name: 'npc_turn', strict: true, schema: NPC_TURN_SCHEMA } },
-          reasoning: { effort: this.opts.reasoningEffort },
-          max_output_tokens: this.opts.maxOutputTokens ?? 400,
-          store: false,
-        },
-        { signal },
-      );
+      response = await this.client.responses.create(this.body(input, NPC_TURN_SCHEMA), { signal });
     } catch (err) {
-      // SDK errors can carry request details; keep only the kind and HTTP status.
-      const status = typeof err === 'object' && err !== null && 'status' in err ? String(err.status) : 'none';
-      throw new ModelReplyError(`request failed (${err instanceof Error ? err.name : 'error'}, status ${status})`);
+      throw requestError(err);
     }
     if (response.status !== 'completed') {
       throw new ModelReplyError(`status ${String(response.status)}${response.incomplete_details?.reason ? ` (${response.incomplete_details.reason})` : ''}`);
