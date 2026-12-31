@@ -106,6 +106,8 @@ git add scenarios characters rubrics content.lock.json
 
 ## Deploy to AWS (decision 0015; not yet run against AWS)
 
+The full go-live order (AWS now, Twilio when the promo code arrives, live tests, judging window) is in `docs/operations/deploy-readiness.md`.
+
 The `Deploy` workflow builds the image, creates or updates the `crisisline` CloudFormation stack in us-east-1 and starts the app behind Caddy at `https://crisisline.aerobriefs.com`. It runs after `CI` passes on `main`, or by hand from `main`, and every run waits for a reviewer. Estimated cost while the stack exists: about $21 per month.
 
 One-time setup:
@@ -133,4 +135,4 @@ Changing a secret or variable takes effect on the next deploy. To remove everyth
 3. Expose the server on a public https URL (for example a tunnel) and set `PUBLIC_BASE_URL` to exactly that URL. Set `TRUST_PROXY=true` behind a tunnel.
 4. Set the number's (or TwiML App's) Voice URL to `PUBLIC_BASE_URL/voice`, method POST.
 5. Make sure `content.lock.json` matches the content (`npm run admin -- verify-content`); startup fails otherwise.
-6. Call the number. You should hear the training notice and the consent question. With the offline stand-in model, Mara answers with fixed holding lines until the OpenAI adapter is added.
+6. Call the number. You should hear the training notice and the consent question. Set `DIALOGUE_PROVIDER=openai` and `OPENAI_API_KEY` for the real model (decision 0014); otherwise Mara answers with fixed holding lines from the offline stand-in.

@@ -1,26 +1,22 @@
 # Implementation Status
-
-Status: PHASE 9 IN REVIEW (2026-12-29). Phases 1 to 8 merged. Submission docs drafted. Still open: OpenAI adapter (P3.9) and live tests (P1.13, P4.5, P8.6), deferred until credentials exist (decision 0002); demo video, judge number and live results in the Devpost text depend on them. Model provider chosen (OpenAI, decision 0003) but the adapter is not built (needs a key). All live calls deferred to the end (decision 0002). APPLICATION NOT COMPLETE.
+Status (2026-12-31): all offline work is merged on `main`, including the OpenAI adapter (decision 0014), the 13 brief gaps G1 to G13, CI/CD to AWS (decision 0015), sentence streaming (0016), past-call memory (0017) and browser calling (0018). Still open: everything that needs the Twilio promo code or the first AWS deploy (live calls P1.13, P4.5, P8.6; judge number P9.5; demo video P9.4; live results in the Devpost text P9.6; deploy D2 and destroy D3). The deploy and go-live runbook is `docs/operations/deploy-readiness.md`.
 
 | Area | Status | Evidence |
 |---|---|---|
 | Source requirements captured | Done | `.kiro/specs/` |
 | Repository audit | Done | `docs/implementation/REPOSITORY_AUDIT.md` |
-| Roadmap | Proposed | `docs/implementation/IMPLEMENTATION_ROADMAP.md` |
-| Architecture decisions | Proposed, none accepted | `docs/implementation/ARCHITECTURE_DECISIONS.md` |
-| Twilio Conversation Relay contract | Verified from docs (partial) | `docs/integration-evidence.md` |
-| Phase 1 voice foundation | Implemented and tested with fakes | `docs/implementation/phase-reports/phase-1.md` |
-| Phase 2 scenario engine, SQLite store, safety checks | Implemented and tested with fakes | `docs/implementation/phase-reports/phase-2.md` |
-| Tests | 416 passing (unit and integration, offline), gate run p11a | PR #11 |
-| Live Twilio call | Deferred to the end | decision 0002 |
-| Phase 3 personas and dialogue pipeline | Implemented and tested with a fake model; no real provider | `docs/implementation/phase-reports/phase-3.md` |
-| Phase 4 character handoffs (`end` plus `<Connect action>`) | Implemented and tested with fakes; live spike deferred | `docs/implementation/phase-reports/phase-4.md` |
-| Phase 5 consent, transcripts, redaction, retention, trainee deletion, isolation | Implemented and tested with fakes and SQLite | `docs/implementation/phase-reports/phase-5.md`, `docs/privacy/README.md` |
-| Phase 6 deterministic scoring, feedback, score history | Implemented and tested offline | `docs/implementation/phase-reports/phase-6.md`, `docs/scoring/README.md` |
-| Phase 7 dashboard, token sign-in, RBAC, reports, content lock | Implemented and tested offline; UI not tested in a browser | `docs/implementation/phase-reports/phase-7.md`, `docs/dashboard/README.md` |
-| Phase 8 end-to-end flow with fakes, failure tests, latency, call limits, load test | Implemented and tested offline; live call deferred | `docs/implementation/phase-reports/phase-8.md`, `docs/operations/observability.md` |
-| Phase 9 submission packaging | README, architecture, safety statement, checklist done; video, judge number, Devpost live results pending | `docs/implementation/phase-reports/phase-9.md`, `docs/submission/` |
-
-| Comparison with the project brief | 13 gaps listed (G1 to G13), none approved yet (Q11); EXT items deferred | `docs/brief-traceability.md` |
+| Architecture decisions | 18 accepted decisions | `docs/decisions/` |
+| Twilio Conversation Relay contract | Verified from docs; not yet on a live call | `docs/integration-evidence.md` |
+| Phases 1 to 8 (voice, scenario engine, personas, handoffs, privacy, scoring, dashboard, resilience) | Implemented and tested offline | `docs/implementation/phase-reports/` |
+| Phase 9 submission packaging | README, architecture, safety statement, checklist done; video, judge number and Devpost live results pending | `docs/implementation/phase-reports/phase-9.md`, `docs/submission/` |
+| Brief gaps G1 to G13 | All built and tested offline | `docs/brief-traceability.md`, decisions 0009 to 0013 |
+| OpenAI dialogue model (P3.9) | Built; live API checks passed | decision 0014, `docs/integration-evidence.md` |
+| Sentence streaming (S1) | Built, off by default; live API check passed; saves 160 to 340 ms | decision 0016 |
+| Past-call memory (M1) | Built, off by default; live API check passed | decision 0017 |
+| Browser calling (B1) | Built, off until configured; no live browser call yet | decision 0018 |
+| CI (D1) | Runs on every pull request and push to `main`; passing | `.github/workflows/ci.yml` |
+| Deploy and destroy to AWS (D2, D3) | Built and lint-checked; image smoke-tested locally; not yet run against AWS. The `production` environment has a required reviewer and allows `main` only | decision 0015 |
+| Tests | 695 (690 run by default, 5 row-level security tests need PostgreSQL in Docker), all offline; gate run rev1 on `main` 2026-12-31 | `npm test`, `npm run test:pg` |
+| Live Twilio call | Not done: waiting for the promo code | decision 0002 |
 
 Update only from actual implementation and test evidence.
