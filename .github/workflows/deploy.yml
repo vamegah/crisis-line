@@ -80,7 +80,24 @@ jobs:
 
       - name: Create or update the stack
         run: |
-          aws cloudformation deploy \
+          failures() {
+            # Why the last create or update failed: the resource and CloudFormation's reason.
+            aws cloudformation describe-stack-events --stack-name "$STACK" --max-items 40 \
+              --query "StackEvents[?contains(ResourceStatus, 'FAILED')].[LogicalResourceId,ResourceStatus,ResourceStatusReason]" \
+              --output text || true
+          }
+          status="$(aws cloudformation describe-stacks --stack-name "$STACK" \
+            --query 'Stacks[0].StackStatus' --output text 2>/dev/null || echo NONE)"
+          if [ "$status" = ROLLBACK_COMPLETE ]; then
+            # Left by a failed first creation: everything was rolled back, so nothing is lost.
+            # CloudFormation cannot update a stack in this state; it must be deleted first.
+            echo "::warning::Stack $STACK is in ROLLBACK_COMPLETE after a failed first creation. Earlier failure:"
+            failures
+            aws cloudformation delete-stack --stack-name "$STACK"
+            aws cloudformation wait stack-delete-complete --stack-name "$STACK"
+            echo "deleted the failed stack; creating it again"
+          fi
+          if ! aws cloudformation deploy \
             --stack-name "$STACK" \
             --template-file deploy/aws/stack.yml \
             --capabilities CAPABILITY_NAMED_IAM \
@@ -88,7 +105,11 @@ jobs:
             --parameter-overrides \
               "DomainName=$DOMAIN" \
               "HostedZoneId=$HOSTED_ZONE_ID" \
-              "InstanceType=$INSTANCE_TYPE"
+              "InstanceType=$INSTANCE_TYPE"; then
+            echo "::error::Stack create or update failed. Failed resources:"
+            failures
+            exit 1
+          fi
 
       - name: Read stack outputs
         id: stack
