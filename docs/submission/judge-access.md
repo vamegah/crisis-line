@@ -1,25 +1,39 @@
 # Judge access (AC12.4, task P9.5)
+Status: BLOCKED on the Twilio promo code (requested by the owner 2026-12-30; Twilio sends none from Dec 23 to Jan 4 and allows 3 business days). The OpenAI key exists (decision 0014). Hosting is chosen and the pipeline is merged (decision 0015); the first deploy has not run.
 
-Status: BLOCKED. This needs the owner's Twilio account, a phone number, a deployed public HTTPS host, and the OpenAI key. None exist yet (decision 0002).
+## Dates (official rules, twilio.devpost.com/rules, read 2026-12-30)
+| Date | What |
+|---|---|
+| Jan 22, 2027, 12:00 pm PT | Last day to request the promo code |
+| Jan 25, 2027, 5:00 pm PT | Submission deadline. **The promo code also expires.** |
+| Feb 4 to Feb 16, 2027, 5:00 pm PT | Judging. The project must stay testable and free of charge until it ends. |
+| Feb 19, 2027 | Winners announced |
 
-## Planned approach: an inbound number judges can dial
+Owner decision 2026-12-30: keep the AWS stack and the Twilio number up until February 16. Consequences:
+- Twilio usage after January 25 (judges' calls) is paid from the owner's own Twilio balance, not the promo code. Keep a positive balance.
+- AWS runs about $21 per month (decision 0015), so about $35 from early January to February 16. OpenAI usage is billed by OpenAI.
+- Run the Destroy workflow and release the number only after February 16, not after recording the demo.
 
-CrisisLine already answers inbound calls. No outbound-call trigger is built, and building one would need Twilio REST calls and a key that are not in scope.
+## Approach: an inbound number judges can dial
+The rules accept a phone number or an outbound-call trigger. CrisisLine answers inbound calls. No outbound trigger is built, and none is planned: with no outbound calls, the main toll-fraud route does not exist. Browser calling with a judge passcode is planned separately (`docs/implementation/plans/browser-calling.md`).
 
-Steps once the account is ready:
-
-1. Deploy the server on a public HTTPS host with a persistent disk for the SQLite file. Set `PUBLIC_BASE_URL`, `TWILIO_AUTH_TOKEN`, `TRAINEE_KEY_SECRET`, `TRUST_PROXY` if behind a proxy, and the OpenAI settings once P3.9 exists.
-2. Upgrade the Twilio account (Conversation Relay is not on trial accounts) and accept the Predictive and Generative AI/ML Features Addendum.
-3. Point the number's Voice URL to `https://<host>/voice` (POST).
-4. Cost and abuse controls already in the code:
-   - 1 call per caller and 10 per tenant at a time,
-   - a 20-minute call cap,
-   - a per-IP webhook rate limit.
-
-   Consider also lowering `MAX_CONCURRENT_CALLS_PER_TENANT` and `MAX_CALL_DURATION_MS` for the judging window, and setting a Twilio spend alert.
-5. Run one full live call (P8.6) before publishing the number.
-6. Put the number, the judging dates and these instructions in the Devpost text: "Call the number, listen to the notice, press 1 or 2, then negotiate. Say 'stop simulation' at any time."
-
+Steps once the promo code arrives:
+1. Upgrade the Twilio account with the code (Billing > Overview > Add more funds > Redeem promo code). Conversation Relay is not on trial accounts. Accept the Predictive and Generative AI/ML Features Addendum (Voice > Settings).
+2. Buy a **local** US number, not toll-free. Twilio's anti-fraud guide names traffic pumping to toll-free numbers as a fraud pattern.
+3. Deploy (Actions > Deploy) and point the number's Voice URL to `https://crisisline.aerobriefs.com/voice` (POST).
+4. Lock down the account (Twilio Anti-Fraud Developer's Guide, twilio.com/docs/usage/anti-fraud-developer-guide, read 2026-12-30). These are Console settings, not code:
+   - turn on two-factor authentication;
+   - Voice geographic permissions: turn off outbound calling to every country, since CrisisLine only receives calls;
+   - SMS geographic permissions: turn off, since CrisisLine sends no SMS;
+   - set a usage trigger on daily spend and on call minutes, so unusual traffic raises an alert;
+   - check Billing > Overview during the judging window.
+5. Cost and abuse controls already in the code:
+   - 1 call per caller and 10 per tenant at a time;
+   - a 20-minute call cap;
+   - a per-IP webhook rate limit, and Twilio signature checks on every webhook.
+   Consider lowering `MAX_CONCURRENT_CALLS_PER_TENANT` and `MAX_CALL_DURATION_MS` for the judging window. The deploy workflow does not set these; add them by hand as String parameters `/crisisline/app/MAX_CONCURRENT_CALLS_PER_TENANT` and `/crisisline/app/MAX_CALL_DURATION_MS` in Systems Manager > Parameter Store, then run Deploy again. The server reads every parameter under `/crisisline/app/`.
+6. Run one full live call (P8.6) before publishing the number.
+7. Put the number, the judging dates and the testing instructions in the Devpost text (`docs/submission/devpost.md`).
 ## Live dashboard for judges (decision 0008)
 
 Judges get a **Trainer** token (`npm run admin -- create-user --role trainer --label judges`) and the `/dashboard` URL. A Trainer sees only trainees in their cohorts, so each judge call must be in a "judges" cohort. `TRAINEE_KEY_SECRET` must be set, so every call is linked to a trainee.
@@ -38,3 +52,9 @@ npm run admin -- add-to-cohort --cohort <cohortId> --trainer <userId>
 After judging: remove `AUTO_ENROLL_COHORT_ID`, restart, and revoke the token (`npm run admin -- revoke-token --token <tokenId>`).
 
 Consequences: every caller during the window is visible to the judges' token, not only judges. All judges share the token and can see each other's consented, redacted transcripts. Calls without consent show no transcript.
+
+## Running these on the AWS server
+On the deployed server the admin commands run inside the app container. Open a Session Manager shell (EC2 console > the `crisisline` instance > Connect), then replace `npm run admin --` with `sudo docker exec crisisline-app node dist/admin/cli.js`. `TRAINEE_KEY_SECRET` is a GitHub environment secret and `AUTO_ENROLL_COHORT_ID` a GitHub environment variable; both reach the server on the next Deploy run.
+
+## Keep the judge token out of public text
+The judge token shows every consented, redacted transcript in the judges cohort. Put it only in a field that judges alone can see. Whether the Devpost testing instructions field is private is UNVERIFIED; check the form before pasting it, and otherwise give it to the organizers through a private channel. Revoke it after February 16.

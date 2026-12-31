@@ -160,7 +160,12 @@ Source: `docs/brief-traceability.md` (2026-12-30). Owner approved all of G1 to G
 
 - [x] **D1** GitHub CI on every pull request and push to `main` (`.github/workflows/ci.yml`). Built 2026-12-30; first run on GitHub (PR #22) passed all three jobs 2026-12-30.
 - [ ] **D2** Deploy workflow to AWS with environment approval and OIDC (`deploy.yml`, `deploy/aws/*`, `Dockerfile`). Lint-clean and image built locally; not run against AWS. Needs the owner's bootstrap, environment, variables and secrets, and approval for the first deploy. Security: High.
-- [ ] **D3** Destroy workflow with typed confirmation and final data snapshot (`destroy.yml`). Lint-clean; not run against AWS.
+- [ ] **D3** Destroy workflow with typed confirmation and final data snapshot (`destroy.yml`). Lint-clean; not run against AWS. Run only after judging ends on Feb 16, 2027 (Q21).
+
+## Contest review follow-ups (2026-12-30, PROPOSED, not approved for building)
+
+- [ ] **S1** Sentence-by-sentence streaming of character replies (Q22). Plan: `docs/implementation/plans/sentence-streaming.md`. Security: High (changes when validated text is spoken).
+- [ ] **B1** Browser calling with a judge passcode (Q23). Plan: `docs/implementation/plans/browser-calling.md`. Security: High (public token endpoint, tenant selection for browser calls).
 
 ## Cross-phase dependencies
 
