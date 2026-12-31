@@ -22,6 +22,6 @@ Judging criterion 1 asks whether the project handles latency well. Until now the
 - **Keep waiting for the whole reply and use a faster model.** `gpt-6-luna` was about twice as fast but found 2 of 3 caller behaviors (decision 0014).
 
 ## Consequences
-- Not yet measured live. `npm run admin -- check-openai --stream` (paid, needs approval) reports time to the first sentence and whether the reply still passes all checks. Putting `speech` last may change reply quality; the live check compares it with the earlier results.
+- Live API check 2026-12-30 (5 runs, `docs/integration-evidence.md`): all checks passed; median time to the first sentence 2,373 ms against 2,680 ms for the whole reply. The saving is 160 to 340 ms, because most of the wait comes before the first token and the fields come before the speech. All three caller behaviors were found in 3 of 5 runs, against 5 of 5 with `speech` first; five runs are too few to call that a real difference. Streaming therefore stays off by default. Turn it on for a call only if a live phone test shows the earlier start is audible.
 - UNVERIFIED until a live call: how soon Conversation Relay starts speaking after the first sentence, whether one sentence per `text` message sounds smooth, and that an empty `text` with `last: true` after an interruption is harmless.
 - More code on the safety path, covered by offline tests of the reader, the field and sentence checks, the service, the relay, the adapter and a full call over the WebSocket.

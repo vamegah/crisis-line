@@ -162,10 +162,12 @@ Source: `docs/brief-traceability.md` (2026-12-30). Owner approved all of G1 to G
 - [ ] **D2** Deploy workflow to AWS with environment approval and OIDC (`deploy.yml`, `deploy/aws/*`, `Dockerfile`). Lint-clean and image built locally; not run against AWS. Needs the owner's bootstrap, environment, variables and secrets, and approval for the first deploy. Security: High.
 - [ ] **D3** Destroy workflow with typed confirmation and final data snapshot (`destroy.yml`). Lint-clean; not run against AWS. Run only after judging ends on Feb 16, 2027 (Q21).
 
-## Contest review follow-ups (2026-12-30, PROPOSED, not approved for building)
+## Contest review follow-ups (2026-12-30, approved by the owner)
 
-- [ ] **S1** Sentence-by-sentence streaming of character replies (Q22). Plan: `docs/implementation/plans/sentence-streaming.md`. Security: High (changes when validated text is spoken).
-- [ ] **B1** Browser calling with a judge passcode (Q23). Plan: `docs/implementation/plans/browser-calling.md`. Security: High (public token endpoint, tenant selection for browser calls).
+- [ ] **M1** Characters remember a trainee's earlier calls (Q25). APPROVED 2026-12-30 with the recommended choices: facts only (no earlier words), the last 3 calls, a setting that is off by default plus a notice sentence, words only (no effect on scenario state or scoring), trainee-linked calls only. Not built yet. Security: High (privacy, AC7.6).
+
+- [ ] **S1** Sentence-by-sentence streaming of character replies (Q22, decision 0016). APPROVED 2026-12-30. Built and tested offline 2026-12-30; live API check passed (median first sentence 2,373 ms vs 2,680 ms whole reply). Off by default. Open: a live phone call with streaming on. Security: High (changes when validated text is spoken).
+- [ ] **B1** Browser calling with a judge passcode (Q23). APPROVED 2026-12-30, not built yet. Plan: `docs/implementation/plans/browser-calling.md`. Security: High (public token endpoint, tenant selection for browser calls).
 
 ## Cross-phase dependencies
 

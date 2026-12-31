@@ -1,5 +1,5 @@
 # Plan: browser calling with a judge passcode (Q23)
-Status: PROPOSED 2026-12-30. Not approved; no code written. Approval turns this into decision 0017.
+Status: APPROVED by the owner 2026-12-30. Approval turns this into decision 0017.
 
 ## Why
 The contest page says browser calls through the Voice JavaScript SDK cost less than phone calls and that judges can use the same page to try a project. The rules accept "a link to a website, functioning demo ... a phone number ... or a way to trigger an outbound call" for testing. The phone number stays the main path; the browser page is a second way in.
