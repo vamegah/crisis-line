@@ -1,5 +1,5 @@
 # Plan: browser calling with a judge passcode (Q23)
-Status: APPROVED by the owner 2026-12-30. To be recorded as decision 0018 (0017 went to past-call memory, built first).
+Status: APPROVED by the owner 2026-12-30; built as decision 0018 (0017 went to past-call memory, built first). One change from this plan: 50 wrong passcodes pause the endpoint for the rest of that hour, not until restart.
 
 ## Why
 The contest page says browser calls through the Voice JavaScript SDK cost less than phone calls and that judges can use the same page to try a project. The rules accept "a link to a website, functioning demo ... a phone number ... or a way to trigger an outbound call" for testing. The phone number stays the main path; the browser page is a second way in.

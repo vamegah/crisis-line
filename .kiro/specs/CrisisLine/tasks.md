@@ -167,7 +167,7 @@ Source: `docs/brief-traceability.md` (2026-12-30). Owner approved all of G1 to G
 - [ ] **M1** Characters remember a trainee's earlier calls (Q25). APPROVED 2026-12-30 with the recommended choices: facts only (no earlier words), the last 3 calls, a setting that is off by default plus a notice sentence, words only (no effect on scenario state or scoring), trainee-linked calls only. Built and tested offline 2026-12-30 (decision 0017, `PAST_CALL_MEMORY`, off by default); live API check passed (5 of 5 first replies referred to the earlier call, all valid). Open: hear it on a live call. Security: High (privacy, AC7.6).
 
 - [ ] **S1** Sentence-by-sentence streaming of character replies (Q22, decision 0016). APPROVED 2026-12-30. Built and tested offline 2026-12-30; live API check passed (median first sentence 2,373 ms vs 2,680 ms whole reply). Off by default. Open: a live phone call with streaming on. Security: High (changes when validated text is spoken).
-- [ ] **B1** Browser calling with a judge passcode (Q23). APPROVED 2026-12-30, not built yet. Plan: `docs/implementation/plans/browser-calling.md`. Security: High (public token endpoint, tenant selection for browser calls).
+- [ ] **B1** Browser calling with a judge passcode (Q23, decision 0018). APPROVED 2026-12-30. Built and tested offline 2026-12-30; off until configured. Open: Twilio API key and TwiML App (owner), then a live browser call. Plan: `docs/implementation/plans/browser-calling.md`. Security: High (public token endpoint, tenant selection for browser calls).
 
 ## Cross-phase dependencies
 

@@ -155,8 +155,29 @@ const EnvSchema = z
     ),
     /** G13: ask callers for an optional trainee PIN after the notice. Off by default. */
     PIN_ENTRY_ENABLED: optionalBoolean.transform((v) => v ?? false),
+    /*
+     * Decision 0018 (B1): browser calling with a judge passcode. On only when all five are set.
+     * The API key secret and the passcode are secrets: masked in logs, never echoed.
+     */
+    TWILIO_ACCOUNT_SID: optionalString.pipe(z.string().regex(/^AC[0-9a-f]{32}$/, 'must be AC followed by 32 hex characters').optional()),
+    TWILIO_API_KEY_SID: optionalString.pipe(z.string().regex(/^SK[0-9a-f]{32}$/, 'must be SK followed by 32 hex characters').optional()),
+    TWILIO_API_KEY_SECRET: optionalString.pipe(z.string().min(16, 'must be at least 16 characters').optional()),
+    TWILIO_TWIML_APP_SID: optionalString.pipe(z.string().regex(/^AP[0-9a-f]{32}$/, 'must be AP followed by 32 hex characters').optional()),
+    BROWSER_CALL_PASSCODE: optionalString.pipe(z.string().min(12, 'must be at least 12 characters').max(128).optional()),
+    /** Tenant of browser calls. Unset: DEFAULT_TENANT_ID. The page never chooses it. */
+    // Same rule as TENANT_ID_PATTERN in tenancy/settings.ts.
+    BROWSER_TENANT_ID: optionalString.pipe(z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).optional()),
   })
   .superRefine((env, ctx) => {
+    const browser = ['TWILIO_ACCOUNT_SID', 'TWILIO_API_KEY_SID', 'TWILIO_API_KEY_SECRET', 'TWILIO_TWIML_APP_SID', 'BROWSER_CALL_PASSCODE'] as const;
+    const set = browser.filter((k) => env[k] !== undefined);
+    if (set.length > 0 && set.length < browser.length) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BROWSER_CALL_PASSCODE'],
+        message: `browser calling needs all of ${browser.join(', ')}; missing: ${browser.filter((k) => env[k] === undefined).join(', ')}`,
+      });
+    }
     try {
       new FieldCipher({ id: env.TRANSCRIPT_ENCRYPTION_KEY_ID, base64: env.TRANSCRIPT_ENCRYPTION_KEY }, parsePreviousKeys(env.TRANSCRIPT_ENCRYPTION_PREVIOUS_KEYS));
     } catch (err) {
@@ -240,6 +261,10 @@ export interface AppConfig {
   /** Phone menu in key order. Always at least one entry; one entry means no menu. */
   scenarioMenu: { id: string; version: string }[];
   pinEntryEnabled: boolean;
+  /** Decision 0018: set only when all browser-calling settings are present. */
+  browserCall:
+    | { accountSid: string; apiKeySid: string; apiKeySecret: string; twimlAppSid: string; passcode: string; tenantId: string }
+    | undefined;
   traineeKeySecret: string | undefined;
   autoEnrollCohortId: string | undefined;
   encryption: { active: KeySpec; previous: KeySpec[] };
@@ -323,6 +348,21 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
             return { id, version };
           }),
     pinEntryEnabled: e.PIN_ENTRY_ENABLED,
+    browserCall:
+      e.TWILIO_ACCOUNT_SID !== undefined &&
+      e.TWILIO_API_KEY_SID !== undefined &&
+      e.TWILIO_API_KEY_SECRET !== undefined &&
+      e.TWILIO_TWIML_APP_SID !== undefined &&
+      e.BROWSER_CALL_PASSCODE !== undefined
+        ? {
+            accountSid: e.TWILIO_ACCOUNT_SID,
+            apiKeySid: e.TWILIO_API_KEY_SID,
+            apiKeySecret: e.TWILIO_API_KEY_SECRET,
+            twimlAppSid: e.TWILIO_TWIML_APP_SID,
+            passcode: e.BROWSER_CALL_PASSCODE,
+            tenantId: e.BROWSER_TENANT_ID ?? e.DEFAULT_TENANT_ID,
+          }
+        : undefined,
     traineeKeySecret: e.TRAINEE_KEY_SECRET,
     autoEnrollCohortId: e.AUTO_ENROLL_COHORT_ID,
     encryption: {
@@ -343,6 +383,8 @@ export function secretValues(config: AppConfig): string[] {
     ...config.encryption.previous.map((k) => k.base64),
     ...storeSecrets(config.store),
     config.openai?.apiKey ?? '',
+    config.browserCall?.apiKeySecret ?? '',
+    config.browserCall?.passcode ?? '',
   ].filter((s) => s.length > 0);
 }
 

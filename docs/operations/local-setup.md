@@ -41,6 +41,8 @@ Endpoints:
 | `POST /voice/action` | Twilio `<Connect action>` callback (handoffs, call end) |
 | `POST /voice/pin?attempt=N` | `<Gather>` action for the optional trainee PIN (G13, only with `PIN_ENTRY_ENABLED=true`) |
 | `POST /voice/menu?attempt=N` | `<Gather>` action for the scenario menu (G6, only when `SCENARIO_MENU` has more than one entry) |
+| `GET /call` | Browser call page (decision 0018, only when browser calling is configured) |
+| `POST /call/token` | Short-lived Voice token for the page, in exchange for the judge passcode |
 | `GET /dashboard` | Trainer dashboard page |
 | `/api/*` | Dashboard JSON API (bearer token required) |
 
@@ -110,10 +112,11 @@ One-time setup:
 
 1. **Bootstrap (AWS administrator).** In the CloudFormation console (us-east-1), create a stack named `crisisline-bootstrap` from `deploy/aws/bootstrap.yml`, acknowledging IAM resources. Set `CreateOidcProvider=false` and `ExistingOidcProviderArn` if the account already has the `token.actions.githubusercontent.com` provider. Copy the `DeployRoleArn` output.
 2. **GitHub environment.** Repository Settings > Environments > New environment `production`. Add yourself as a required reviewer and limit deployment branches to `main`.
-3. **Environment variables:** `AWS_DEPLOY_ROLE_ARN` (from step 1). Optional: `DOMAIN_NAME` (default `crisisline.aerobriefs.com`), `HOSTED_ZONE_ID` (Route 53 zone of the domain; empty means you add the DNS record), `INSTANCE_TYPE` (`t3.small` or `t3.medium`), `AWS_REGION` (default `us-east-1`), and app settings `DIALOGUE_PROVIDER`, `OPENAI_MODEL`, `OPENAI_REASONING_EFFORT`, `DEFAULT_TENANT_ID`, `SCENARIO_MENU`, `PIN_ENTRY_ENABLED`, `AUTO_ENROLL_COHORT_ID`, `LOG_LEVEL`, `DIALOGUE_STREAMING` and `MODEL_TURN_MAX_MS` (decision 0016), `PAST_CALL_MEMORY` (decision 0017). Empty app settings use the defaults in `.env.example`.
-4. **Environment secrets:** `TWILIO_AUTH_TOKEN` and `TRANSCRIPT_ENCRYPTION_KEY` (required); `OPENAI_API_KEY` (required when `DIALOGUE_PROVIDER=openai`); `TRAINEE_KEY_SECRET` and `TRANSCRIPT_ENCRYPTION_PREVIOUS_KEYS` (optional). Keep your own copy of the encryption key.
+3. **Environment variables:** `AWS_DEPLOY_ROLE_ARN` (from step 1). Optional: `DOMAIN_NAME` (default `crisisline.aerobriefs.com`), `HOSTED_ZONE_ID` (Route 53 zone of the domain; empty means you add the DNS record), `INSTANCE_TYPE` (`t3.small` or `t3.medium`), `AWS_REGION` (default `us-east-1`), and app settings `DIALOGUE_PROVIDER`, `OPENAI_MODEL`, `OPENAI_REASONING_EFFORT`, `DEFAULT_TENANT_ID`, `SCENARIO_MENU`, `PIN_ENTRY_ENABLED`, `AUTO_ENROLL_COHORT_ID`, `LOG_LEVEL`, `DIALOGUE_STREAMING` and `MODEL_TURN_MAX_MS` (decision 0016), `PAST_CALL_MEMORY` (decision 0017), and for browser calling (decision 0018) `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY_SID`, `TWILIO_TWIML_APP_SID` and `BROWSER_TENANT_ID`. Empty app settings use the defaults in `.env.example`.
+4. **Environment secrets:** `TWILIO_AUTH_TOKEN` and `TRANSCRIPT_ENCRYPTION_KEY` (required); `OPENAI_API_KEY` (required when `DIALOGUE_PROVIDER=openai`); `TRAINEE_KEY_SECRET` and `TRANSCRIPT_ENCRYPTION_PREVIOUS_KEYS` (optional); `TWILIO_API_KEY_SECRET` and `BROWSER_CALL_PASSCODE` (only for browser calling). Keep your own copy of the encryption key.
 5. **First deploy.** Actions > Deploy > Run workflow, then approve. Without `HOSTED_ZONE_ID`, the run ends with a warning that shows the server's fixed IP. Add an A record for `crisisline.aerobriefs.com` pointing to it at your DNS host, wait for it to resolve, and run the workflow again. Caddy then gets the certificate and the run checks `https://crisisline.aerobriefs.com/readyz`.
 6. **Twilio.** Set the number's Voice URL to `https://crisisline.aerobriefs.com/voice` (POST).
+7. **Browser calling (optional, decision 0018).** In the Twilio Console create a Standard API key (Admin > Account management > API keys & tokens; the secret is shown once) and a TwiML App (Voice > Manage > TwiML apps) with Request URL `https://crisisline.aerobriefs.com/voice`, POST. Set `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY_SID` and `TWILIO_TWIML_APP_SID` as variables and `TWILIO_API_KEY_SECRET` and `BROWSER_CALL_PASSCODE` as secrets, then deploy. The page is `https://crisisline.aerobriefs.com/call`. To revoke every token at once, delete the API key.
 
 Admin commands run inside the app container. Open a shell with Session Manager (EC2 console > the `crisisline` instance > Connect > Session Manager; there is no SSH), then:
 

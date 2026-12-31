@@ -40,7 +40,7 @@ Only with `DIALOGUE_PROVIDER=openai`. For every character turn the server sends 
 | Tenants and settings (G10) | stored | stored | until changed with the CLI |
 | Organization phone numbers mapped to tenants (G10; not personal data, shown masked in audit entries) | stored | stored | until unmapped |
 
-Caller speech is never written to logs. The caller number is used once per call to compute the caller key and is never stored or logged. PIN digits are never stored, logged or written to events; the PIN step records only whether the trainee was linked by `pin` or `caller_number` (decision 0010).
+Caller speech is never written to logs. The caller number is used once per call to compute the caller key and is never stored or logged. A browser call (decision 0018) has no number: its random per-visit identity (`client:browser_<hex>`) gets a key the same way, with a different input prefix, so each visit is a separate trainee. PIN digits are never stored, logged or written to events; the PIN step records only whether the trainee was linked by `pin` or `caller_number` (decision 0010).
 
 ## Encryption at rest (G9)
 

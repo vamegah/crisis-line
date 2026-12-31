@@ -140,6 +140,8 @@ jobs:
           TRANSCRIPT_ENCRYPTION_PREVIOUS_KEYS: ${{ secrets.TRANSCRIPT_ENCRYPTION_PREVIOUS_KEYS }}
           TRAINEE_KEY_SECRET: ${{ secrets.TRAINEE_KEY_SECRET }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          TWILIO_API_KEY_SECRET: ${{ secrets.TWILIO_API_KEY_SECRET }}
+          BROWSER_CALL_PASSCODE: ${{ secrets.BROWSER_CALL_PASSCODE }}
           # Plain settings. Empty means the app default from src/config/env.ts.
           DIALOGUE_PROVIDER: ${{ vars.DIALOGUE_PROVIDER }}
           OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
@@ -152,6 +154,10 @@ jobs:
           DIALOGUE_STREAMING: ${{ vars.DIALOGUE_STREAMING }}
           MODEL_TURN_MAX_MS: ${{ vars.MODEL_TURN_MAX_MS }}
           PAST_CALL_MEMORY: ${{ vars.PAST_CALL_MEMORY }}
+          TWILIO_ACCOUNT_SID: ${{ vars.TWILIO_ACCOUNT_SID }}
+          TWILIO_API_KEY_SID: ${{ vars.TWILIO_API_KEY_SID }}
+          TWILIO_TWIML_APP_SID: ${{ vars.TWILIO_TWIML_APP_SID }}
+          BROWSER_TENANT_ID: ${{ vars.BROWSER_TENANT_ID }}
         run: |
           put() {
             local name="$1" type="$2" value="${!1}"
@@ -164,12 +170,13 @@ jobs:
             fi
           }
           for name in TWILIO_AUTH_TOKEN TRANSCRIPT_ENCRYPTION_KEY TRANSCRIPT_ENCRYPTION_PREVIOUS_KEYS \
-                      TRAINEE_KEY_SECRET OPENAI_API_KEY; do
+                      TRAINEE_KEY_SECRET OPENAI_API_KEY TWILIO_API_KEY_SECRET BROWSER_CALL_PASSCODE; do
             put "$name" SecureString
           done
           for name in DIALOGUE_PROVIDER OPENAI_MODEL OPENAI_REASONING_EFFORT DEFAULT_TENANT_ID \
                       SCENARIO_MENU PIN_ENTRY_ENABLED AUTO_ENROLL_COHORT_ID LOG_LEVEL \
-                      DIALOGUE_STREAMING MODEL_TURN_MAX_MS PAST_CALL_MEMORY; do
+                      DIALOGUE_STREAMING MODEL_TURN_MAX_MS PAST_CALL_MEMORY \
+                      TWILIO_ACCOUNT_SID TWILIO_API_KEY_SID TWILIO_TWIML_APP_SID BROWSER_TENANT_ID; do
             put "$name" String
           done
 

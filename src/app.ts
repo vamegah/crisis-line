@@ -17,6 +17,8 @@ import { ConversationMemory } from './memory/conversation.js';
 import { TranscriptService } from './memory/transcript.js';
 import { trainingNotice } from './safety/notices.js';
 import { PastCallsService } from './simulation/past-calls-service.js';
+import { TwilioVoiceTokenSigner } from './adapters/twilio/access-token.js';
+import { registerBrowserCall } from './voice/browser-call.js';
 import { RetentionService } from './privacy/retention.js';
 import { callerKey } from './privacy/trainee-key.js';
 import type { RubricRegistry } from './scoring/rubric.js';
@@ -307,6 +309,15 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     }),
   });
   registerDashboardUi(app);
+  // Decision 0018: browser calling, only when every setting is present.
+  if (config.browserCall) {
+    registerBrowserCall(app, {
+      passcode: config.browserCall.passcode,
+      signer: new TwilioVoiceTokenSigner(config.browserCall),
+      rateLimiter: new FixedWindowRateLimiter(5, 60_000, clock),
+      failures: new FailureCounter(50, 60 * 60_000, clock),
+    });
+  }
   registerVoiceWebhook(app, {
     config,
     tenants,
