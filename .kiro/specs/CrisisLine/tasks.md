@@ -159,7 +159,7 @@ Source: `docs/brief-traceability.md` (2026-12-30). Owner approved all of G1 to G
 ## Deployment (owner request 2026-12-30, decision 0015)
 
 - [x] **D1** GitHub CI on every pull request and push to `main` (`.github/workflows/ci.yml`). Built 2026-12-30; first run on GitHub (PR #22) passed all three jobs 2026-12-30.
-- [ ] **D2** Deploy workflow to AWS with environment approval and OIDC (`deploy.yml`, `deploy/aws/*`, `Dockerfile`). Lint-clean and image built locally; not run against AWS. Needs the owner's bootstrap, environment, variables and secrets, and approval for the first deploy. Security: High.
+- [x] **D2** Deploy workflow to AWS with environment approval and OIDC (`deploy.yml`, `deploy/aws/*`, `Dockerfile`). Verified 2026-12-31: run 53007197512 created the stack and started the app behind Caddy (approved by the owner); run 53011126731 confirmed `https://crisisline.aerobriefs.com/readyz` ready from GitHub's runner. Two fixes on the way: failure reasons and ROLLBACK_COMPLETE recreation (PR #28), own VPC (PR #29). Security: High.
 - [ ] **D3** Destroy workflow with typed confirmation and final data snapshot (`destroy.yml`). Lint-clean; not run against AWS. Run only after judging ends on Feb 16, 2027 (Q21).
 
 ## Contest review follow-ups (2026-12-30, approved by the owner)

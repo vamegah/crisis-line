@@ -190,6 +190,18 @@ Accessed 2026-12-30. Built and tested offline only; no token has been used again
 
 UNVERIFIED: the `From` (expected `client:<identity>`), `To` and `callType` values on a real browser call, whether the content security policy covers every host the SDK uses in practice, and the per-minute price of browser calls.
 
+### First AWS deploy (decision 0015, task D2)
+2026-12-31, each run approved by the owner in the `production` environment.
+| Run | Result | Cause or outcome | Fix |
+|---|---|---|---|
+| 52995685210 | Failed creating the stack | No reason in the log | PR #28: print FAILED stack events; delete and recreate a stack left in `ROLLBACK_COMPLETE` |
+| 53002346227 | Failed | `WebSecurityGroup`: "No default VPC for this user" (the account has no default VPC in us-east-1) | PR #29: the stack creates its own VPC, subnet, internet gateway and routes; the deploy role gets network permissions |
+| 53004544102 | Failed | `ec2:CreateVpc` and `ec2:CreateInternetGateway` not allowed: the bootstrap stack had not been updated yet | Owner updated `crisisline-bootstrap` with the new `bootstrap.yml` |
+| 53007197512 | Success | Stack created; image built and pushed; settings stored; server online in Systems Manager; app passed `/readyz` on the server; Caddy started. The URL check warned that DNS did not point at the Elastic IP yet | Owner added the A record. It resolved to Cloudflare at first because the record was proxied; switched to DNS only |
+| 53011126731 | Success | `https://crisisline.aerobriefs.com/readyz` ready, checked from GitHub's runner (Let's Encrypt certificate obtained by Caddy) | None |
+
+Verified: GitHub OIDC role assumption with the immutable subject, the `production` approval gate, CloudFormation create with the stack's own network, ECR push, SSM Parameter Store settings (8 present on the server), SSM Run Command deploy, Caddy HTTPS. Not yet verified: Destroy (D3), a deploy that updates a running stack with a template change, and anything involving Twilio calls.
+
 ### Caveats
 
 - A mid-session voice switch for character handoff is UNVERIFIED (open question Q4).

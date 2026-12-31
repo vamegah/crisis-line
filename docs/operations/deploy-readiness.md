@@ -8,7 +8,7 @@ The `production` environment already has a required reviewer (`vamegah`) and all
 
 The app needs only the Twilio Auth Token to start (it checks webhook signatures), and the trial account already has one, so the deploy can be tested before the credit arrives. Whether the token stays the same after the upgrade is UNVERIFIED: after step 7, compare it in Console (Account info) and, if it changed, update the `TWILIO_AUTH_TOKEN` secret and deploy again. Cost starts here: about $21 per month (decision 0015), kept until February 16.
 
-1. **Bootstrap.** CloudFormation console, us-east-1: create stack `crisisline-bootstrap` from `deploy/aws/bootstrap.yml` (acknowledge IAM). Copy the `DeployRoleArn` output.
+1. **Bootstrap.** CloudFormation console, us-east-1: create stack `crisisline-bootstrap` from `deploy/aws/bootstrap.yml` (acknowledge IAM). Copy the `DeployRoleArn` output. Whenever `bootstrap.yml` changes, update this stack (Update > Replace current template) before approving the next deploy. Download the file with GitHub's "Download raw file" button: raw.githubusercontent.com can serve an older cached copy for a few minutes after a merge.
 2. **Generate two keys locally** (after `npm.cmd run build`): `npm.cmd run admin -- generate-key` twice. The first is `TRANSCRIPT_ENCRYPTION_KEY`. The second (44 characters) can serve as `TRAINEE_KEY_SECRET`. Keep copies of both: losing the first makes transcripts unreadable; changing the second later breaks the link to earlier trainees (scores, memory).
 3. **GitHub `production` environment.**
    - Variables: `AWS_DEPLOY_ROLE_ARN`; `DIALOGUE_PROVIDER=openai`.
@@ -16,7 +16,7 @@ The app needs only the Twilio Auth Token to start (it checks webhook signatures)
    - Leave `HOSTED_ZONE_ID` empty (DNS is not in Route 53).
 4. **First deploy.** Actions > Deploy > Run workflow (from `main`), approve. Expect a warning with the server's IP.
    - The deploy has never run against AWS. If it fails on a missing IAM permission, send the failing step's log; the fix goes into `bootstrap.yml` and the bootstrap stack is updated.
-5. **DNS.** At your DNS host, add an A record `crisisline.aerobriefs.com` pointing to that IP. Wait until it resolves, then run Deploy again. It must end with "readyz is ready" (Caddy has the certificate).
+5. **DNS.** At your DNS host, add an A record `crisisline.aerobriefs.com` pointing to that IP. On Cloudflare, set the record to **DNS only** (grey cloud): with the proxy on, the name resolves to Cloudflare, the workflow's check never matches, the certificate request and the per-IP rate limits are affected, and Twilio traffic takes an untested extra hop. Wait until it resolves, then run Deploy again. It must end with "readyz is ready" (Caddy has the certificate).
 6. **Dashboard users.** EC2 console > instance `crisisline` > Connect > Session Manager:
    `sudo docker exec crisisline-app node dist/admin/cli.js create-user --role tenant_admin --label admin-1`
    Keep the printed token. Open `https://crisisline.aerobriefs.com/dashboard` and sign in.
