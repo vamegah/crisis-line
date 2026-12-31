@@ -1,0 +1,71 @@
+# Continuous integration (decision 0015). No secrets and no cloud access.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, lint, test, build, audit, secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm run audit
+      - name: Secret scan
+        shell: pwsh
+        run: ./.kiro/hooks/scan-secrets.ps1
+
+  postgres:
+    name: PostgreSQL store and row-level security (Docker)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:pg
+
+  deploy-assets:
+    name: Dockerfile, CloudFormation, shell and workflow checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: CloudFormation templates (cfn-lint 1.64.0)
+        run: |
+          python3 -m pip install --user --quiet cfn-lint==1.64.0
+          ~/.local/bin/cfn-lint deploy/aws/bootstrap.yml deploy/aws/stack.yml
+      - name: Server deploy script (shellcheck)
+        run: shellcheck deploy/aws/server-deploy.sh
+      - name: Workflows (actionlint 1.7.12)
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+      - name: Image builds
+        run: docker build --tag crisisline:ci .

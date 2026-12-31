@@ -13,7 +13,8 @@ $patterns = @{
   'US-style phone number'= '\+1[2-9]\d{9}\b'
   'Database URL with password' = '(?i)\bpostgres(ql)?://[^:@\s/"'']+:[^@\s"'']+@[^\s"''/]+'
 }
-$skipDirs = '\\(node_modules|\.git|dist|build|coverage)\\'
+# Both path separators, so the scan behaves the same on Windows and on Linux CI runners.
+$skipDirs = '[\\/](node_modules|\.git|dist|build|coverage)[\\/]'
 $skipFiles = 'scan-secrets\.ps1$|package-lock\.json$'
 # The root .env is where local secrets belong (decision 0014). It is skipped only while git
 # ignores it and does not track it; if git cannot tell, or .env is tracked, it is scanned.

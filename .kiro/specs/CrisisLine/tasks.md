@@ -156,6 +156,12 @@ Source: `docs/brief-traceability.md` (2026-12-30). Owner approved all of G1 to G
 - [x] **G12** PostgreSQL store (only if SQLite is not acceptable). Brief 5. Size L.
 - [x] **G13** Trainee PIN phone access (only if the caller-number key is not acceptable). Brief 6. Size M.
 
+## Deployment (owner request 2026-12-30, decision 0015)
+
+- [x] **D1** GitHub CI on every pull request and push to `main` (`.github/workflows/ci.yml`). Built 2026-12-30; first run on GitHub (PR #22) passed all three jobs 2026-12-30.
+- [ ] **D2** Deploy workflow to AWS with environment approval and OIDC (`deploy.yml`, `deploy/aws/*`, `Dockerfile`). Lint-clean and image built locally; not run against AWS. Needs the owner's bootstrap, environment, variables and secrets, and approval for the first deploy. Security: High.
+- [ ] **D3** Destroy workflow with typed confirmation and final data snapshot (`destroy.yml`). Lint-clean; not run against AWS.
+
 ## Cross-phase dependencies
 
 ```
@@ -173,5 +179,5 @@ P4.5 (live spike) informs AD-05    Q2 -> P3.9    Q3 -> P7.1    Q5 -> P5.4
 | Privacy | Transcripts and consent, retention, redaction limits | P5.4 to P5.7 |
 | Integration | Mid-session voice switch unverified | P4.5 |
 | Integration | LLM provider and structured output syntax unverified | P3.9 |
-| Deployment | Public `wss://` needed for live tests, hosting not chosen | P1.13, P9.5 |
+| Deployment | Public `wss://` needed for live tests. Hosting chosen (decision 0015, EC2 behind Caddy); first deploy not yet run | P1.13, P9.5, D2 |
 | Schedule | Deadline unverified (about 27 days from 2026-12-29 if Jan 25, 2027) | all |
