@@ -5,6 +5,7 @@ import { SpeechGate, validateModelTurn, validateTurnFields } from '../characters
 import type { Persona } from '../characters/persona.js';
 import { buildDialogueInput } from '../characters/prompt.js';
 import { TurnStreamReader } from '../characters/stream-reader.js';
+import { buildPastCallsNote } from '../memory/past-calls.js';
 import { initialState, type ScenarioState } from '../scenarios/engine.js';
 import { loadScenarioDirectory } from '../scenarios/registry.js';
 import type { ScenarioDefinition } from '../scenarios/schema.js';
@@ -17,8 +18,12 @@ import type { ScenarioDefinition } from '../scenarios/schema.js';
  */
 export async function checkOpenAI(
   env: Record<string, string | undefined>,
-  /** `stream`: the streamed form (decision 0016), with time to the first checked sentence. */
-  opts: { stream?: boolean } = {},
+  /**
+   * `stream`: the streamed form (decision 0016), with time to the first checked sentence.
+   * `pastCalls`: adds a sample past-call note (decision 0017) and reports whether the reply
+   * appears to refer to an earlier call.
+   */
+  opts: { stream?: boolean; pastCalls?: boolean } = {},
 ): Promise<Record<string, unknown>> {
   const apiKey = env.OPENAI_API_KEY;
   if (apiKey === undefined || apiKey === '') throw new Error('OPENAI_API_KEY is not set');
@@ -35,11 +40,12 @@ export async function checkOpenAI(
   const utterance = 'Hello, this is the incident lead. It sounds like you are under pressure. What would it take to get more time?';
 
   const model = new OpenAIDialogueModel({ apiKey, model: modelName, reasoningEffort: effort, timeoutMs: timeoutMs + 1_000 });
-  if (opts.stream === true) return streamCheck(model, { def, persona, state, utterance, modelName, effort, timeoutMs });
+  const pastCalls = opts.pastCalls === true ? SAMPLE_PAST_CALLS_NOTE : undefined;
+  if (opts.stream === true) return streamCheck(model, { def, persona, state, utterance, modelName, effort, timeoutMs, pastCalls });
   const started = performance.now();
   let raw: string;
   try {
-    raw = await generateWithTimeout(model, buildDialogueInput(def, persona, state, [], utterance), timeoutMs);
+    raw = await generateWithTimeout(model, buildDialogueInput(def, persona, state, [], utterance, undefined, pastCalls === undefined ? {} : { pastCalls }), timeoutMs);
   } catch (err) {
     return { ok: false, model: modelName, reasoningEffort: effort, latencyMs: Math.round(performance.now() - started), error: err instanceof Error ? err.message : 'error' };
   }
@@ -52,11 +58,33 @@ export async function checkOpenAI(
     latencyMs,
     timeoutMs,
     usage: model.lastUsage,
+    ...(pastCalls === undefined ? {} : { pastCallNote: true, refersToEarlierCall: v.ok ? REFERS_TO_EARLIER_CALL.test(v.speech) : null }),
     validation: v.ok
       ? { speechChars: v.speech.length, signals: v.signals, rejectedObservations: v.rejectedObservations.length, disclosures: v.disclosures }
       : { reason: v.reason },
   };
 }
+
+/**
+ * Sample history for `--past-calls` (decision 0017): two earlier calls, the latest scored with
+ * dimension titles from rubrics/negotiation-core 1.1.0. Fictional; no stored records are read.
+ */
+const SAMPLE_PAST_CALLS_NOTE =
+  buildPastCallsNote(
+    [
+      {
+        endReason: 'scenario_completed',
+        outcome: 'failure',
+        achieved: ['Acknowledging emotion and pressure'],
+        missed: ['Verifying claims before terms', 'Securing more time'],
+      },
+      { endReason: 'stop_phrase', outcome: undefined, achieved: [], missed: [] },
+    ],
+    2,
+  ) ?? '';
+
+/** Rough sign that a reply mentions an earlier call. Reported as true or false only. */
+const REFERS_TO_EARLIER_CALL = /\b(last time|again|before|earlier|previous|back for more)\b/i;
 
 /**
  * Streamed form of the check (decision 0016): the same turn through `stream()`, the reader and
@@ -65,7 +93,16 @@ export async function checkOpenAI(
  */
 async function streamCheck(
   model: OpenAIDialogueModel,
-  t: { def: ScenarioDefinition; persona: Persona; state: ScenarioState; utterance: string; modelName: string; effort: ReasoningEffort; timeoutMs: number },
+  t: {
+    def: ScenarioDefinition;
+    persona: Persona;
+    state: ScenarioState;
+    utterance: string;
+    modelName: string;
+    effort: ReasoningEffort;
+    timeoutMs: number;
+    pastCalls: string | undefined;
+  },
 ): Promise<Record<string, unknown>> {
   const { def, persona, state, utterance } = t;
   const base = { model: t.modelName, reasoningEffort: t.effort, streamed: true, timeoutMs: t.timeoutMs };
@@ -80,7 +117,11 @@ async function streamCheck(
   let fieldsCheck: string | undefined;
   let sentenceCheck: string | undefined;
   try {
-    for await (const delta of model.stream(buildDialogueInput(def, persona, state, [], utterance, undefined, { speechLast: true }), controller.signal)) {
+    const prompt = buildDialogueInput(def, persona, state, [], utterance, undefined, {
+      speechLast: true,
+      ...(t.pastCalls === undefined ? {} : { pastCalls: t.pastCalls }),
+    });
+    for await (const delta of model.stream(prompt, controller.signal)) {
       for (const ev of reader.push(delta)) {
         if (ev.kind === 'fields') {
           const f = validateTurnFields(ev.fields, { def, state, utterance });

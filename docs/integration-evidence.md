@@ -168,6 +168,15 @@ Median time to the first sentence 2,373 ms; median whole reply 2,680 ms. The fir
 
 UNVERIFIED: time from the first `text` token to audio on a live call, how one-sentence `text` messages sound, and whether an empty `text` with `last: true` after an interruption has any audible effect.
 
+### Past-call memory (decision 0017)
+Live checks, 2026-12-30, approved by the owner (`npm run admin -- check-openai --past-calls`: the standard fictional first turn plus a sample note of two earlier calls, the latest a failure with titles from `rubrics/negotiation-core` 1.1.0; `gpt-6.1-terra`, reasoning `none`; 10 requests, about $0.02 in total). The check never prints the reply; `refersToEarlierCall` is a word match (last time, again, before, earlier, previous, back for more) on the spoken text.
+| Batch | Prompt | Replies valid | Referred to an earlier call | All 3 caller behaviors found | Median time | Input tokens |
+|---|---|---|---|---|---|---|
+| 1 | Note only ("You may refer to them briefly and in character if it fits") | 5 of 5 | 0 of 5 | 3 of 5 | 2,378 ms | 1,277 |
+| 2 | Note plus the first-reply rule (`FIRST_REPLY_MEMORY_RULE`) | 5 of 5 | 5 of 5 | 4 of 5 | 2,438 ms | 1,315 |
+
+Every reply disclosed only the three facts known at the start. The first-reply rule is now part of the build. UNVERIFIED: how natural the reference sounds on a phone call (the check does not print replies), and behavior with real stored records instead of the sample note.
+
 ### Caveats
 
 - A mid-session voice switch for character handoff is UNVERIFIED (open question Q4).

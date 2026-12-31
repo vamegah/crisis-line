@@ -44,6 +44,10 @@ const OUTPUT_FORMAT =
 const OUTPUT_FORMAT_SPEECH_LAST =
   '{"observations": [{"signal": string, "quote": string}], "discloseFacts": [fact ids], "requestTransition": {"to": stage id, "reason": string} or null, "speech": string}';
 
+/** Decision 0017: on the first reply of a call, the character shows it remembers the caller. */
+export const FIRST_REPLY_MEMORY_RULE =
+  '- This is your first reply in this call: in one short phrase and in character, show that you remember this caller and how their last call went. Do not quote anything they said.';
+
 export function buildSystemPrompt(def: ScenarioDefinition, persona: Persona, state: ScenarioState, opts: PromptOptions = {}): string {
   const stage = def.stages.find((s) => s.id === state.stage);
   const facts = authorizedFacts(def, state);
@@ -112,7 +116,11 @@ export function buildDialogueInput(
   const current = history.slice(split);
 
   let system = buildSystemPrompt(def, persona, state, opts);
-  if (opts.pastCalls !== undefined) system += `\n\n${opts.pastCalls}`;
+  if (opts.pastCalls !== undefined) {
+    system += `\n\n${opts.pastCalls}`;
+    // Live check 2026-12-30: with "may refer to them" alone, no reply mentioned the earlier calls.
+    if (state.npcTurns === 0) system += `\n${FIRST_REPLY_MEMORY_RULE}`;
+  }
   if (summary !== undefined) {
     system += `\n\nSUMMARY OF THE CALL SO FAR (older turns are no longer shown):\n${summary}`;
   }

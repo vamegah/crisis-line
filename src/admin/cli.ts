@@ -60,6 +60,7 @@ Every command except list-tenants acts on --tenant (default: DEFAULT_TENANT_ID).
   check-openai                    PAID: sends one fictional turn to OpenAI and reports time,
                                   tokens and validation (needs OPENAI_API_KEY)
                                   --stream: streamed reply, also reports time to first sentence
+                                  --past-calls: adds a sample past-call note (decision 0017)
 `;
 
 const nonEmpty = (v: string | undefined) => (v === undefined || v === '' ? undefined : v);
@@ -98,6 +99,7 @@ async function main(argv: string[]): Promise<number> {
       clear: { type: 'string' },
       draft: { type: 'string' },
       stream: { type: 'boolean', default: false },
+      'past-calls': { type: 'boolean', default: false },
     },
     strict: true,
   });
@@ -109,7 +111,7 @@ async function main(argv: string[]): Promise<number> {
   if (!Number.isInteger(days) || days < 1 || days > 365) throw new Error('--days must be 1 to 365');
 
   if (command === 'check-openai') {
-    const result = await checkOpenAI(process.env, { stream: values.stream });
+    const result = await checkOpenAI(process.env, { stream: values.stream, pastCalls: values['past-calls'] });
     out(result);
     return result.ok === true ? 0 : 1;
   }

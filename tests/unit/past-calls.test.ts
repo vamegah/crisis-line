@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FIRST_REPLY_MEMORY_RULE } from '../../src/characters/prompt.js';
 import { buildPastCallsNote, readScore, type PastCall } from '../../src/memory/past-calls.js';
 import { PAST_CALL_MEMORY_NOTICE, TRAINING_NOTICE, trainingNotice } from '../../src/safety/notices.js';
 import { PastCallsService } from '../../src/simulation/past-calls-service.js';
@@ -194,7 +195,10 @@ describe('PastCallsService', () => {
     await s.dialogue.handleTurn(A, session, 'Hello.');
     await s.dialogue.handleTurn(A, session, 'Are you there?');
     expect(loads).toBe(1);
-    expect(s.model.inputs.every((i) => i.system.endsWith('EARLIER PRACTICE CALLS FROM THIS CALLER (test note)'))).toBe(true);
+    expect(s.model.inputs.every((i) => i.system.includes('EARLIER PRACTICE CALLS FROM THIS CALLER (test note)'))).toBe(true);
+    // Only the first reply is asked to show that the character remembers.
+    expect(s.model.inputs[0]?.system.endsWith(FIRST_REPLY_MEMORY_RULE)).toBe(true);
+    expect(s.model.inputs[1]?.system).not.toContain(FIRST_REPLY_MEMORY_RULE);
     // The log has the count only.
     expect(s.sink.text).toContain('"earlierCalls":2');
     expect(s.sink.text).not.toContain('test note');

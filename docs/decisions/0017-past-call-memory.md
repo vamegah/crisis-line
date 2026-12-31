@@ -23,4 +23,5 @@ Requirement AC7.6 says cross-session memory is off by default and needs explicit
 ## Consequences
 - The prompt now contains outcome words and rubric dimension titles from the scenario files. They hold no personal data and go to the model provider like the rest of the prompt.
 - Calls without transcript consent still count, by how they ended (they have no score).
-- Not yet heard on a live call: whether the characters bring up earlier calls in a natural way. Built and tested offline only.
+- Live API checks 2026-12-30 (`docs/integration-evidence.md`): with the note alone, 0 of 5 first replies mentioned the earlier calls. So the first reply of a call also gets one rule: show briefly, in character, that the character remembers the caller and how the last call went, without quoting them (`FIRST_REPLY_MEMORY_RULE`). With it, 5 of 5 did, and every reply still passed all checks.
+- Not yet heard on a live call: whether the reference sounds natural.
