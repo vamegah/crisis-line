@@ -148,5 +148,6 @@ UNVERIFIED: the `t3.small` ($0.0208/h) and gp3 ($0.08/GB-month) prices come from
 ### Caveats
 
 - A mid-session voice switch for character handoff is UNVERIFIED (open question Q4).
-- Starter code, Anthropic and Gemini starters, TAC SDKs, multilingual sample, and the hackathon resources page are NOT REVIEWED.
+- The hackathon resources page (text supplied by the owner) and the official rules (twilio.devpost.com/rules) were reviewed 2026-12-30; findings are in `docs/submission/judge-access.md`, `docs/submission/demo-script.md`, `docs/submission/devpost.md` and open questions Q20 to Q25. Also read that day: the OpenAI tutorial part 2 (token streaming and interruptions), the Voice JavaScript SDK page, the Access Tokens page, the browser-calling tutorial, and the Anti-Fraud Developer's Guide. The plans in `docs/implementation/plans/` cite them.
+- The starter kits (OpenAI, Anthropic, Gemini), tutorial parts 1 and 3, TAC SDKs and the multilingual sample are NOT REVIEWED. CrisisLine does not use them.
 - Pricing and free-tier limits are UNVERIFIED.
