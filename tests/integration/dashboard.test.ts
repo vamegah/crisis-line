@@ -331,6 +331,24 @@ describe('dashboard page (P7.5, AC2.4)', () => {
     expect(js.body).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|eval\(/);
   });
 
+  it('redesign: serves the icons module and the sign-in illustration with the same policy; no inline code', async () => {
+    const w = await world();
+    const page = await w.built.app.inject({ method: 'GET', url: '/dashboard' });
+    // No inline scripts or styles: the CSP forbids them, so the page must not depend on them.
+    expect(page.body).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/);
+    expect(page.body).not.toMatch(/\sstyle=|<style/);
+    const icons = await w.built.app.inject({ method: 'GET', url: '/dashboard/icons.js' });
+    expect(icons.statusCode).toBe(200);
+    expect(icons.headers['content-type']).toMatch(/javascript/);
+    expect(icons.headers['content-security-policy']).toBe(DASHBOARD_CSP);
+    expect(icons.body).toContain('ISC License');
+    expect(icons.body).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|eval\(/);
+    const art = await w.built.app.inject({ method: 'GET', url: '/dashboard/sign-in.svg' });
+    expect(art.statusCode).toBe(200);
+    expect(art.headers['content-type']).toMatch(/image\/svg\+xml/);
+    expect(art.body).not.toMatch(/<script|on\w+=|href=/i);
+  });
+
   it('every API response carries the SIMULATION label and is not cached', async () => {
     const w = await world();
     for (const url of ['/api/me', '/api/sessions', `/api/sessions/${w.sessions.t1}`, '/api/reports/cohort', '/api/scenarios', '/api/audit']) {
