@@ -59,6 +59,12 @@ jobs:
           TRANSCRIPT_ENCRYPTION_KEY: ${{ secrets.TRANSCRIPT_ENCRYPTION_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           DIALOGUE_PROVIDER: ${{ vars.DIALOGUE_PROVIDER || 'offline' }}
+          # Browser calling (decision 0018) is all or nothing; the server refuses a partial set.
+          TWILIO_ACCOUNT_SID: ${{ vars.TWILIO_ACCOUNT_SID }}
+          TWILIO_API_KEY_SID: ${{ vars.TWILIO_API_KEY_SID }}
+          TWILIO_TWIML_APP_SID: ${{ vars.TWILIO_TWIML_APP_SID }}
+          TWILIO_API_KEY_SECRET: ${{ secrets.TWILIO_API_KEY_SECRET }}
+          BROWSER_CALL_PASSCODE: ${{ secrets.BROWSER_CALL_PASSCODE }}
         run: |
           missing=""
           [ -n "$ROLE" ] || missing="$missing variable:AWS_DEPLOY_ROLE_ARN"
@@ -71,6 +77,19 @@ jobs:
             echo "::error::Set these in the production environment:$missing"
             exit 1
           fi
+          # Checked here, before AWS is touched, so a partial set cannot reach the server.
+          set_count=0
+          unset_names=""
+          for pair in variable:TWILIO_ACCOUNT_SID variable:TWILIO_API_KEY_SID variable:TWILIO_TWIML_APP_SID \
+                      secret:TWILIO_API_KEY_SECRET secret:BROWSER_CALL_PASSCODE; do
+            name="${pair#*:}"
+            if [ -n "${!name}" ]; then set_count=$((set_count + 1)); else unset_names="$unset_names $pair"; fi
+          done
+          if [ "$set_count" -gt 0 ] && [ "$set_count" -lt 5 ]; then
+            echo "::error::Browser calling needs all five settings or none. Missing:$unset_names. Nothing was deployed; the running server is unchanged. Add the missing ones, or remove the others, then run Deploy again."
+            exit 1
+          fi
+          if [ "$set_count" -eq 5 ]; then echo "browser calling: all five settings present"; else echo "browser calling: off"; fi
 
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:

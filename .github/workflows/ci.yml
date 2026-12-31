@@ -64,7 +64,10 @@ jobs:
           python3 -m pip install --user --quiet cfn-lint==1.64.0
           ~/.local/bin/cfn-lint deploy/aws/bootstrap.yml deploy/aws/stack.yml
       - name: Server deploy script (shellcheck)
-        run: shellcheck deploy/aws/server-deploy.sh
+        run: shellcheck deploy/aws/server-deploy.sh deploy/aws/test-rollback.sh
+      - name: Server deploy rollback restores the previous settings (offline, fake docker and aws)
+        # bash:5, pinned by digest (Docker Hub, pulled 2026-12-31).
+        run: docker run --rm -v "$PWD/deploy/aws:/t:ro" bash:5@sha256:86e6fc84d9b6aee1501da6eeaf3b5c89b7c3dc2b57de12fa4c642d02f8b66fd1 bash /t/test-rollback.sh
       - name: Workflows (actionlint 1.7.12)
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
       - name: Image builds
