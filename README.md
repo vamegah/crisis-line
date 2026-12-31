@@ -21,7 +21,7 @@ Built for the Twilio Voice AI Hackathon (Track 2) on [Twilio Conversation Relay]
 | Deterministic scoring, feedback, trainer dashboard with role-based access | Implemented, tested offline |
 | Call limits, latency metrics, load test | Implemented; load test measured locally |
 | Real dialogue model (OpenAI, `gpt-6.1-terra`, decision 0014) | Built, tested offline, one live check passed (3.7 s, valid reply). On with `DIALOGUE_PROVIDER=openai`; otherwise the server uses an offline stand-in that speaks fixed holding lines |
-| CI on GitHub, deploy to AWS EC2 at `crisisline.aerobriefs.com` with approval, destroy workflow (decision 0015) | Built and lint-checked; image builds locally. **Not yet run** on GitHub or AWS. Setup: [deploy to AWS](docs/operations/local-setup.md#deploy-to-aws-decision-0015-not-yet-run-against-aws) |
+| CI on GitHub, deploy to AWS EC2 at `crisisline.aerobriefs.com` with approval, destroy workflow (decision 0015) | CI runs on GitHub and passed on PR #22. Deploy and destroy are lint-checked but **not yet run** against AWS. Setup: [deploy to AWS](docs/operations/local-setup.md#deploy-to-aws-decision-0015-not-yet-run-against-aws) |
 | Live phone call | **Not done yet**: waiting for Twilio credit (decision 0002) |
 
 600 automated tests, all offline. 595 run by default; the 5 row-level security tests need PostgreSQL in Docker (`npm run test:pg`). Details: [implementation status](docs/implementation-status.md) and the [phase reports](docs/implementation/phase-reports/). A line-by-line comparison with the project brief, including what is not built: [brief traceability](docs/brief-traceability.md).
