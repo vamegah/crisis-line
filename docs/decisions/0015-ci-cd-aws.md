@@ -32,3 +32,6 @@ Live Twilio tests (P1.13, P4.5, P8.6) and judge access (P9.5) need a public HTTP
 - The first deploy needs DNS to point at the IP before Caddy can get a certificate; until then the deploy ends with a warning and no HTTPS check.
 - `PUBLIC_BASE_URL` on the server is always `https://DOMAIN`, which Twilio signature checks depend on.
 - Not yet run against AWS. Bootstrap, first deploy and destroy need the owner's approval.
+
+## Amendment 2026-12-31: own network
+The first deploy failed: "No default VPC for this user" (the owner's account has no default VPC in us-east-1). Owner chose option (b): the stack creates its own VPC (10.80.0.0/16), one public subnet (10.80.1.0/24) in the first availability zone, an internet gateway, and a route table with a default route. No NAT gateway, so no added cost. The subnet gives the instance a public address at launch, because first boot needs the internet before the Elastic IP is attached; the Elastic IP then replaces it. First boot retries the Docker install for up to 5 minutes. The deploy role gained the matching create, modify and delete permissions for VPCs, subnets, internet gateways and route tables (same region condition), so the bootstrap stack must be updated. Destroy removes the network with the stack. Rejected: recreating the default VPC, because the stack would depend on account state that someone removed.

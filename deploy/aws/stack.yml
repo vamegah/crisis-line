@@ -42,9 +42,70 @@ Resources:
         LifecyclePolicyText: |
           {"rules":[{"rulePriority":1,"description":"Keep the 10 newest images","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}
 
+  # Own network (the account has no default VPC): one public subnet, an internet gateway and a
+  # default route. No NAT gateway. Deleted with the stack.
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.80.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - { Key: Name, Value: !Ref AWS::StackName }
+        - { Key: crisisline:stack, Value: !Ref AWS::StackName }
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - { Key: Name, Value: !Ref AWS::StackName }
+        - { Key: crisisline:stack, Value: !Ref AWS::StackName }
+
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.80.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      # The server needs the internet at first boot (Docker install, SSM agent), before the
+      # Elastic IP is attached; the Elastic IP then replaces this address.
+      MapPublicIpOnLaunch: true
+      Tags:
+        - { Key: Name, Value: !Sub '${AWS::StackName}-public' }
+        - { Key: crisisline:stack, Value: !Ref AWS::StackName }
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - { Key: Name, Value: !Sub '${AWS::StackName}-public' }
+        - { Key: crisisline:stack, Value: !Ref AWS::StackName }
+
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnetRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet
+      RouteTableId: !Ref PublicRouteTable
+
   WebSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
+      VpcId: !Ref Vpc
       GroupDescription: CrisisLine HTTPS (443) and HTTP (80, certificate requests and redirect). No SSH.
       SecurityGroupIngress:
         - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS }
@@ -115,10 +176,12 @@ Resources:
 
   Server:
     Type: AWS::EC2::Instance
+    # The route to the internet must exist before first boot.
+    DependsOn: [DefaultRoute, PublicSubnetRoutes]
     Properties:
       ImageId: !Ref LatestAmiId
       InstanceType: !Ref InstanceType
-      AvailabilityZone: !Select [0, !GetAZs '']
+      SubnetId: !Ref PublicSubnet
       IamInstanceProfile: !Ref InstanceProfile
       SecurityGroupIds: [!GetAtt WebSecurityGroup.GroupId]
       MetadataOptions:
@@ -136,7 +199,9 @@ Resources:
           # First boot only: install Docker and mount the data disk. The app itself is started by
           # deploy/aws/server-deploy.sh, sent by the deploy workflow through Run Command.
           set -euo pipefail
-          dnf install -y docker
+          # Retried: the network can take a moment after launch.
+          for i in $(seq 1 30); do dnf install -y docker && break; echo "dnf attempt $i failed"; sleep 10; done
+          command -v docker >/dev/null || { echo "docker install failed"; exit 1; }
           systemctl enable --now docker
           DEVICE=/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${DataVolume}
           DEVICE=${!DEVICE/vol-/vol}
@@ -160,6 +225,8 @@ Resources:
 
   PublicIp:
     Type: AWS::EC2::EIP
+    # An Elastic IP in a VPC needs the internet gateway attached first.
+    DependsOn: GatewayAttachment
     Properties:
       Domain: vpc
       InstanceId: !Ref Server
