@@ -112,6 +112,12 @@ const EnvSchema = z
     DIALOGUE_STREAMING: optionalBoolean.transform((v) => v ?? false),
     /** With streaming, the longest one reply may run. MODEL_TIMEOUT_MS bounds the first sentence. */
     MODEL_TURN_MAX_MS: z.coerce.number().int().min(1_000).max(60_000).default(15_000),
+    /**
+     * Decision 0017: characters may know how the trainee's earlier calls in the same scenario
+     * went (outcomes and rubric results, no words). Off by default; adds a sentence to the notice.
+     * Needs calls linked to trainees (TRAINEE_KEY_SECRET or PIN entry).
+     */
+    PAST_CALL_MEMORY: optionalBoolean.transform((v) => v ?? false),
     /** offline: fixed holding lines, no network. openai: the OpenAI adapter (decision 0014). */
     DIALOGUE_PROVIDER: z.enum(['offline', 'openai']).default('offline'),
     /** Secret. Required when DIALOGUE_PROVIDER=openai; masked in logs, never echoed. */
@@ -222,6 +228,7 @@ export interface AppConfig {
   modelTimeoutMs: number;
   modelMaxConsecutiveFailures: number;
   dialogueStreaming: boolean;
+  pastCallMemory: boolean;
   modelTurnMaxMs: number;
   dialogueProvider: 'offline' | 'openai';
   /** Set when dialogueProvider is openai. */
@@ -298,6 +305,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     modelTimeoutMs: e.MODEL_TIMEOUT_MS,
     modelMaxConsecutiveFailures: e.MODEL_MAX_CONSECUTIVE_FAILURES,
     dialogueStreaming: e.DIALOGUE_STREAMING,
+    pastCallMemory: e.PAST_CALL_MEMORY,
     modelTurnMaxMs: e.MODEL_TURN_MAX_MS,
     dialogueProvider: e.DIALOGUE_PROVIDER,
     openai:

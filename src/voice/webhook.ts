@@ -9,7 +9,7 @@ import type { HandoffController } from '../handoffs/controller.js';
 import type { SessionService } from '../simulation/session-service.js';
 import type { SessionRecord, TenantContext } from '../store/types.js';
 import type { Metrics } from '../observability/metrics.js';
-import { BUSY_MESSAGE, OPENING_GREETING } from '../safety/notices.js';
+import { BUSY_MESSAGE } from '../safety/notices.js';
 import type { CallLimiter } from './call-limits.js';
 import { buildConversationRelayTwiml, buildHangupTwiml, buildUnavailableTwiml } from './twiml.js';
 import type { FixedWindowRateLimiter } from './rate-limit.js';
@@ -182,7 +182,7 @@ export function registerVoiceWebhook(app: FastifyInstance, deps: VoiceWebhookDep
       if (reservation !== undefined) deps.limiter.bind(reservation, session.id);
       req.log.info({ sessionCorrelationId: session.correlationId, sessionId: session.id, tenantId: tenant.tenantId }, 'voice webhook accepted');
       const twiml =
-        session.status === 'CREATED' ? await setup.start({ tenant, menu: settings.menu }, session, from, req.log) : connect(session, OPENING_GREETING);
+        session.status === 'CREATED' ? await setup.start({ tenant, menu: settings.menu }, session, from, req.log) : connect(session, setup.openingGreeting);
       return await reply.type('text/xml').send(twiml);
     } catch (err) {
       if (reservation !== undefined) deps.limiter.cancel(reservation);

@@ -15,6 +15,8 @@ import { ConsentService } from './consent/service.js';
 import { HandoffController } from './handoffs/controller.js';
 import { ConversationMemory } from './memory/conversation.js';
 import { TranscriptService } from './memory/transcript.js';
+import { trainingNotice } from './safety/notices.js';
+import { PastCallsService } from './simulation/past-calls-service.js';
 import { RetentionService } from './privacy/retention.js';
 import { callerKey } from './privacy/trainee-key.js';
 import type { RubricRegistry } from './scoring/rubric.js';
@@ -229,6 +231,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
     transcripts,
     streaming: config.dialogueStreaming,
     modelTurnMaxMs: config.modelTurnMaxMs,
+    ...(config.pastCallMemory ? { pastCalls: new PastCallsService(store) } : {}),
   });
   const secret = config.traineeKeySecret;
   /** Trainees are per tenant: the same phone is a different trainee in each tenant (G10). */
@@ -330,6 +333,7 @@ export async function buildApp(deps: AppDeps): Promise<BuiltApp> {
         callerKeyFor,
         pinFailures,
         connect,
+        notice: trainingNotice(config.pastCallMemory),
       }),
     metrics,
   });

@@ -87,4 +87,16 @@ Known limits:
 
 ## Isolation (AC7.3, AC7.6)
 
-Every query filters by `tenant_id`, taken from the dialed number and then the call's session for calls, or from the token for the dashboard (G10, decision 0011). The only reads without a tenant filter are the token lookup and the number and call lookups that establish the tenant. Tests cover 2 tenants, 2 trainees and 2 sessions on both the in-memory and SQLite stores. Conversation memory is keyed by session and is reloaded only from the same session's transcript; there is no cross-session memory.
+Every query filters by `tenant_id`, taken from the dialed number and then the call's session for calls, or from the token for the dashboard (G10, decision 0011). The only reads without a tenant filter are the token lookup and the number and call lookups that establish the tenant. Tests cover 2 tenants, 2 trainees and 2 sessions on both the in-memory and SQLite stores. Conversation memory is keyed by session and is reloaded only from the same session's transcript.
+
+## Past-call memory (AC7.6, decision 0017)
+
+Off by default. With `PAST_CALL_MEMORY=true` (the explicit authorization AC7.6 asks for), a character may know how the same trainee's earlier calls in the same scenario went:
+- what it uses: how many earlier calls, how each of the last 3 ended, and for the most recent the rubric behaviors shown and missed. A call without transcript consent has no score, so only how it ended is used;
+- what it never uses: words from earlier calls, transcripts, summaries, or facts disclosed in them. Hidden facts still need authorizing again in the new call;
+- where it comes from: the session and score records that already exist, read with the call's tenant and trainee. Nothing new is stored, so their retention and trainee deletion apply unchanged. Calls that ended on an emergency phrase are left out;
+- who: only calls linked to a trainee (by caller number with `TRAINEE_KEY_SECRET`, or by PIN). Other calls have no memory;
+- what the caller hears: the training notice adds "The characters may remember how your earlier practice calls went.";
+- effect: the note goes into the character's prompt only. It does not change the scenario state, the facts the character may reveal, or the score.
+
+The note is sent to the model provider as part of the prompt. It holds outcome words and rubric dimension titles from the scenario files, no personal data. Logs record only the number of earlier calls.

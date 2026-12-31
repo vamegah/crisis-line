@@ -11,6 +11,16 @@ export const TRAINING_NOTICE =
   'If you have a real emergency, hang up now and call your local emergency number. ' +
   'You can say stop simulation at any time to end the exercise.';
 
+/** Decision 0017 (M1): added to the notice when characters may refer to earlier calls. */
+export const PAST_CALL_MEMORY_NOTICE = 'The characters may remember how your earlier practice calls went.';
+
+/** The training notice, with the past-call sentence after the AI sentence when memory is on. */
+export function trainingNotice(pastCallMemory: boolean): string {
+  if (!pastCallMemory) return TRAINING_NOTICE;
+  const anchor = "Your words are processed by an AI service to generate the characters' replies. ";
+  return TRAINING_NOTICE.replace(anchor, `${anchor}${PAST_CALL_MEMORY_NOTICE} `);
+}
+
 /**
  * Transcript consent question (R2.5, decision 0001 Q5). No audio is recorded in any case.
  * Spoken right after the training notice, before any character speaks.
